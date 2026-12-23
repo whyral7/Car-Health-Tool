@@ -1,1 +1,51 @@
-# Car-Health-Tool
+# Car Health
+
+An Android app that reads a car through an OBD-II scanner and explains the result in plain words: is it safe to drive, what is wrong, and what to ask a mechanic.
+
+## What it does
+
+- **Health:** one verdict, a picture of the car with problem areas marked, and each fault explained with its usual causes, tests to ask for and what not to pay for yet.
+- **Live:** engine readings, each with a short explanation.
+- **Tyres:** pressure and temperature from JK Tyre Treel sensors (see limits below).
+- **Drive monitoring:** warns by notification and voice about overheating, charging faults, tyre problems and new fault codes.
+- **Garage:** service, insurance and PUC reminders, past scans, a used-car check, and 189 fault codes that can be looked up offline.
+- **Send to Claude:** shares a full report as text. The last 6 characters of the VIN are left out.
+- **Clear codes:** only after a confirmation, only with the engine off, and only after a copy is saved.
+- **Demo car:** try everything without a scanner.
+
+Everything is stored on the phone. The app contacts no server.
+
+## Supported scanners
+
+ELM327-compatible scanners over classic Bluetooth (paired in Android settings) or Wi-Fi. Bluetooth LE scanners are not supported yet.
+
+## Limits
+
+- **Treel sensors:** JK Tyre publishes no specification. The app reads the unencrypted broadcast described by independent open-source projects. Newer sensors encrypt their signal, and the app can only record those. Tyre alarms stay off until a reading has been compared with the Treel app.
+- **Android Auto:** a sideloaded APK appears as a media app once Unknown sources is on in Android Auto's developer settings. The template version (`HealthCarAppService`) is shown only for installs from the Play Store.
+- Generic OBD-II covers the engine and emissions. ABS and airbag codes usually need a brand-specific scanner.
+- The app reports what the car's computers say. It does not replace a mechanic's inspection.
+
+## Build
+
+Needs JDK 17 or later and the Android SDK (platform 36).
+
+```
+./gradlew :app:testDebugUnitTest   # tests, and screenshots in app/build/screens
+./gradlew :app:assembleDebug
+```
+
+A signed release needs `CAR_HEALTH_KEYSTORE` (path) and `CAR_HEALTH_KEYSTORE_PASSWORD` in the environment, with the key alias `carhealth`. Then run `./gradlew :app:assembleRelease`. Never commit the keystore.
+
+## Code map
+
+| Folder | Contents |
+| --- | --- |
+| `protocol` | ELM327 conversation and OBD-II decoding |
+| `transport` | Bluetooth, Wi-Fi and demo connections |
+| `codes` | Fault code library; text lives in `app/src/main/resources/codes` |
+| `health` | Verdicts, alert rules, used-car check |
+| `tpms` | Tyre sensor scanning and decoding |
+| `drive` | Connection owner, foreground service, voice, reminders |
+| `auto` | Android Auto, media and template versions |
+| `ui` | Compose screens |

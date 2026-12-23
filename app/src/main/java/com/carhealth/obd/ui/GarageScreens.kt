@@ -1,0 +1,235 @@
+package com.carhealth.obd.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.carhealth.obd.CarHealthApp
+import com.carhealth.obd.R
+import com.carhealth.obd.codes.CodeLibrary
+import com.carhealth.obd.data.Reminder
+import com.carhealth.obd.data.ReminderKind
+import com.carhealth.obd.drive.CarState
+import com.carhealth.obd.health.TyreTargets
+import com.carhealth.obd.health.UsedCarCheck
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
+    val history by app.store.history.collectAsStateWithLifecycle()
+    val reminders by app.store.reminders.collectAsStateWithLifecycle()
+    val profile by app.store.profile.collectAsStateWithLifecycle()
+    val quiet = LocalTones.current.quiet
+    Page("Garage") {
+        InfoRow(R.drawable.ic_garage, quiet, "Your car", profile.name.ifBlank { "Add its name and tyre pressures" }) { nav.open("car") }
+        InfoRow(R.drawable.ic_wrench, quiet, "Service and papers",
+            if (reminders.isEmpty()) "Oil, insurance, PUC and more" else if (reminders.size == 1) "1 reminder set" else "${reminders.size} reminders set") { nav.open("reminders") }
+        InfoRow(R.drawable.ic_scan, quiet, "Past scans", if (history.isEmpty()) "None yet" else "${history.size} saved") { nav.open("history") }
+        InfoRow(R.drawable.ic_info, quiet, "Buying a used car?", "Look for signs that faults were hidden") { nav.open("used") }
+        InfoRow(R.drawable.ic_search, quiet, "Look up a fault code", "Works without a scanner or internet") { nav.open("codes") }
+        InfoRow(R.drawable.ic_live, quiet, "Android Auto", "How to show this on your car's screen") { nav.open("auto") }
+        Muted("Everything stays on this phone unless you share it. The app reads what the car's computers report and does not replace a mechanic's inspection.")
+    }
+}
+
+@Composable
+fun UsedCarScreen(state: CarState, nav: Navigator) = Page("Used-car check", nav::back) {
+    val scan = state.scan.takeIf { state.connected }
+    if (scan == null) {
+        Text("Plug your scanner into the car you want to buy. The app looks for codes that were wiped just before the sale.",
+            style = MaterialTheme.typography.bodyLarge)
+        MainButton("Connect") { nav.open("connect") }
+    } else {
+        val clues = UsedCarCheck.clues(scan)
+        val (band, headline) = UsedCarCheck.headline(clues)
+        if (scan.demo) Muted("These results come from the demo car.")
+        InfoRow(band.icon(), band.tone(), headline, "These are clues, not proof. Ask the seller about each one.")
+        clues.forEach { InfoRow(it.band.icon(), it.band.tone(), it.title, it.detail) }
+    }
+    SectionTitle("Check these by eye")
+    Bullets(listOf(
+        "Start the engine cold. Blue, thick white or black smoke needs an explanation.",
+        "Look for uneven gaps and mismatched paint between body panels.",
+        "Lift the boot floor and carpets. Mud or a damp smell can mean flood damage.",
+        "Check that tyre wear is even across each tyre.",
+        "Compare the RC, chassis plate and insurance papers.",
+    ))
+}
+
+@Composable
+fun CodeSearchScreen(nav: Navigator) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val results = remember(query) { CodeLibrary.search(query) }
+    Page("Look up a code", nav::back) {
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Code or words, such as P0301 or misfire") }, singleLine = true)
+        if (results.isEmpty()) Muted("Nothing found. A code is one letter and four characters, such as P0420.")
+        results.take(40).forEach { info ->
+            InfoRow(info.severity.icon(), info.severity.tone(), info.title, "", "${info.code} · ${info.severity.label}") { nav.open("code/${info.code}") }
+        }
+        if (results.size > 40) Muted("Showing 40 of ${results.size}. Type more to narrow it down.")
+    }
+}
+
+@Composable
+fun CarScreen(app: CarHealthApp, nav: Navigator) {
+    val profile by app.store.profile.collectAsStateWithLifecycle()
+    var name by rememberSaveable { mutableStateOf(profile.name) }
+    var fuel by rememberSaveable { mutableStateOf(profile.fuel) }
+    var odometer by rememberSaveable { mutableStateOf(profile.odometerKm?.toString().orEmpty()) }
+    var front by rememberSaveable { mutableStateOf(profile.targets.front?.toInt()?.toString().orEmpty()) }
+    var rear by rememberSaveable { mutableStateOf(profile.targets.rear?.toInt()?.toString().orEmpty()) }
+    fun valid(psi: String) = psi.isEmpty() || psi.toInt() in 20..80
+
+    Page("Your car", nav::back) {
+        OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Make, model and year") }, singleLine = true)
+        Column {
+            listOf("Petrol", "Petrol + CNG", "Diesel", "Hybrid").forEach { option ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(fuel == option, role = Role.RadioButton) { fuel = option },
+                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    RadioButton(fuel == option, null)
+                    Text(option, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+        NumberField(odometer, { odometer = it }, "Odometer, km", 7)
+        SectionTitle("Tyre pressure")
+        Muted("Copy the numbers for normal load from the sticker inside the driver's door or the fuel flap.")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NumberField(front, { front = it }, "Front, psi", 2, Modifier.weight(1f), !valid(front))
+            NumberField(rear, { rear = it }, "Rear, psi", 2, Modifier.weight(1f), !valid(rear))
+        }
+        if (!valid(front) || !valid(rear)) Text("Enter 20 to 80 psi.", color = MaterialTheme.colorScheme.error)
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(profile.spokenAlerts, role = Role.Switch) {
+            app.store.saveProfile(app.store.profile.value.copy(spokenAlerts = it))
+        }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Speak warnings aloud", style = MaterialTheme.typography.titleMedium)
+                Muted("Plays through the car's speakers when connected.")
+            }
+            Switch(profile.spokenAlerts, null)
+        }
+        MainButton("Save", enabled = valid(front) && valid(rear)) {
+            app.store.saveProfile(app.store.profile.value.copy(
+                name = name.trim(), fuel = fuel, odometerKm = odometer.toIntOrNull(),
+                targets = TyreTargets(front.toDoubleOrNull(), rear.toDoubleOrNull()),
+            ))
+            nav.back()
+        }
+    }
+}
+
+@Composable
+private fun NumberField(
+    value: String, onChange: (String) -> Unit, label: String, digits: Int, modifier: Modifier = Modifier, error: Boolean = false,
+) = OutlinedTextField(value, { onChange(it.filter(Char::isDigit).take(digits)) }, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+    isError = error, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+
+@Composable
+fun ReminderRow(reminder: Reminder, today: LocalDate, odometerKm: Int?, onClick: () -> Unit) {
+    val tones = LocalTones.current
+    val (icon, tone) = when (reminder.state(today, odometerKm)) {
+        Reminder.State.OVERDUE -> R.drawable.ic_warning to tones.stop
+        Reminder.State.SOON -> R.drawable.ic_warning to tones.soon
+        Reminder.State.LATER -> R.drawable.ic_check to tones.good
+    }
+    InfoRow(icon, tone, reminder.kind.label, reminder.describe(today, odometerKm), onClick = onClick)
+}
+
+private val SHORT_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+@Composable
+fun RemindersScreen(app: CarHealthApp, nav: Navigator) {
+    val reminders by app.store.reminders.collectAsStateWithLifecycle()
+    val profile by app.store.profile.collectAsStateWithLifecycle()
+    var editing by rememberSaveable { mutableStateOf<ReminderKind?>(null) }
+    val today = LocalDate.now()
+    Page("Service and papers", nav::back) {
+        ReminderKind.entries.forEach { kind ->
+            val reminder = reminders.firstOrNull { it.kind == kind }
+            when {
+                editing == kind -> ReminderForm(kind, reminder, onDone = { editing = null }, app)
+                reminder != null -> ReminderRow(reminder, today, profile.odometerKm) { editing = kind }
+                else -> InfoRow(R.drawable.ic_wrench, LocalTones.current.quiet, kind.label, "Tap to set") { editing = kind }
+            }
+        }
+        if (profile.odometerKm == null) Muted("Add your odometer reading under Your car to track service by distance.")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderForm(kind: ReminderKind, current: Reminder?, onDone: () -> Unit, app: CarHealthApp) {
+    var date by rememberSaveable { mutableStateOf(current?.dueDate) }
+    var km by rememberSaveable { mutableStateOf(current?.dueKm?.toString().orEmpty()) }
+    var picking by remember { mutableStateOf(false) }
+    Panel {
+        Text(kind.label, style = MaterialTheme.typography.titleMedium)
+        QuietButton(date?.let { "Due ${SHORT_DATE.format(it)}" } ?: if (kind.usesKm) "Choose a due date" else "Choose the expiry date") { picking = true }
+        if (kind.usesKm) NumberField(km, { km = it }, "Due at odometer, km", 7)
+        MainButton("Save", enabled = date != null || km.isNotEmpty()) {
+            app.store.saveReminder(Reminder(kind, date, km.toIntOrNull()))
+            onDone()
+        }
+        if (current != null) QuietButton("Remove") { app.store.removeReminder(kind); onDone() }
+        TextButton(onDone) { Text("Cancel") }
+    }
+    if (picking) {
+        val picker = rememberDatePickerState((date ?: LocalDate.now()).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton({
+                    picker.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                    picking = false
+                }) { Text("OK") }
+            },
+        ) { DatePicker(picker) }
+    }
+}
+
+@Composable
+fun AndroidAutoScreen(nav: Navigator) = Page("Android Auto", nav::back) {
+    Text("Your car's screen can list the car's health, live readings and tyres. Tap a line to hear it read aloud.", style = MaterialTheme.typography.bodyLarge)
+    SectionTitle("Turn it on once")
+    Bullets(listOf(
+        "Open Android's Settings and search for Android Auto.",
+        "Scroll to Version and tap it. Tap \"Version and permission info\" 10 times, until it offers developer settings, then accept.",
+        "Open the three-dot menu, then Developer settings.",
+        "Turn on Unknown sources.",
+        "Go back, open Customise launcher and make sure Car Health is ticked.",
+        "Unplug the phone from the car and plug it in again.",
+    ))
+    Muted("Android Auto lists Car Health beside your music apps, because Google allows only media and messaging apps from outside the Play Store. Menu names can differ between versions.")
+    SectionTitle("Without Android Auto")
+    Text("Spoken warnings still play through the car's speakers over Bluetooth.", style = MaterialTheme.typography.bodyLarge)
+}

@@ -1,0 +1,267 @@
+package com.carhealth.obd.drive
+
+import android.content.Context
+import com.carhealth.obd.codes.Severity
+import com.carhealth.obd.data.Adapter
+import com.carhealth.obd.data.ScanRecord
+import com.carhealth.obd.data.Store
+import com.carhealth.obd.health.Health
+import com.carhealth.obd.health.HealthEngine
+import com.carhealth.obd.health.Issue
+import com.carhealth.obd.health.LiveWatch
+import com.carhealth.obd.health.TyreReading
+import com.carhealth.obd.health.Wheel
+import com.carhealth.obd.protocol.LivePid
+import com.carhealth.obd.protocol.ObdException
+import com.carhealth.obd.protocol.ObdSession
+import com.carhealth.obd.tpms.TyreScanner
+import com.carhealth.obd.transport.BluetoothConnector
+import com.carhealth.obd.transport.DemoTransport
+import com.carhealth.obd.transport.Transport
+import com.carhealth.obd.transport.WifiConnector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface Link {
+    data object Off : Link
+    data class Connecting(val name: String) : Link
+    data class On(val name: String, val demo: Boolean) : Link
+}
+
+data class CarState(
+    val link: Link = Link.Off,
+    val scan: ScanRecord? = null,
+    val scanning: Boolean = false,
+    val livePids: List<LivePid> = emptyList(),
+    val readings: Map<LivePid, Double> = emptyMap(),
+    val liveIssues: List<Issue> = emptyList(),
+    val tyres: Map<Wheel, TyreReading> = emptyMap(),
+    /** A result or problem to show the user once. */
+    val message: String? = null,
+) {
+    val health: Health get() = HealthEngine.assess(scan, liveIssues)
+    val connected: Boolean get() = link is Link.On
+    val demo: Boolean get() = (link as? Link.On)?.demo == true
+}
+
+/** The single owner of the connection. The phone screens, the drive service and Android Auto all read [state]. */
+class CarHub(
+    private val context: Context,
+    private val store: Store,
+    private val scanner: TyreScanner,
+    private val speaker: Speaker,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _state = MutableStateFlow(CarState(scan = store.history.value.firstOrNull(), tyres = scanner.readings.value))
+    val state: StateFlow<CarState> = _state.asStateFlow()
+
+    private var job: Job? = null
+    private var session: ObdSession? = null
+    private var watch = LiveWatch()
+
+    init {
+        scope.launch { scanner.readings.collect { tyres -> if (!_state.value.demo) _state.update { it.copy(tyres = tyres) } } }
+    }
+
+    fun connect(adapter: Adapter) {
+        val previous = job
+        job = scope.launch {
+            previous?.cancel()
+            previous?.join()
+            hold(adapter)
+        }
+    }
+
+    /** Reconnects to the scanner used last. Returns false if there is none yet. */
+    fun connectLast(): Boolean {
+        if (_state.value.link !is Link.Off) return true
+        connect(store.lastAdapter ?: return false)
+        return true
+    }
+
+    fun disconnect() {
+        job?.cancel()
+    }
+
+    fun clearMessage() = _state.update { it.copy(message = null) }
+
+    fun scanNow() {
+        val current = session ?: return
+        if (_state.value.scanning) return
+        scope.launch { reportingErrors { scan(current, save = true) } }
+    }
+
+    /** Saves the codes, clears them, then scans again to show what is left. */
+    fun clearCodes() {
+        val current = session ?: return
+        if (_state.value.scanning) return
+        scope.launch {
+            reportingErrors {
+                val before = scan(current, save = true)
+                withContext(Dispatchers.IO) { current.clearCodes() }
+                if (!before.demo) store.saveScan(before.copy(beforeClear = true))
+                delay(1_500)
+                val after = scan(current, save = true)
+                val left = after.stored.orEmpty()
+                _state.update {
+                    it.copy(message = if (left.isEmpty()) "Codes cleared. If the fault is still there, the light will come back."
+                    else "The car set ${left.joinToString()} again right away, so the fault is still there.")
+                }
+            }
+        }
+    }
+
+    private suspend fun reportingErrors(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: ObdException) {
+            _state.update { it.copy(message = e.message) }
+        } finally {
+            _state.update { it.copy(scanning = false) }
+        }
+    }
+
+    private suspend fun hold(adapter: Adapter) {
+        var everConnected = false
+        var failures = 0
+        try {
+            _state.update { it.copy(link = Link.Connecting(adapter.name), message = null) }
+            if (adapter != Adapter.Demo) DriveService.start(context)
+            while (true) {
+                try {
+                    withSession(adapter) {
+                        everConnected = true
+                        failures = 0
+                    }
+                    _state.update { it.copy(message = "The car has gone to sleep. Disconnected to protect its battery.") }
+                    return
+                } catch (e: ObdException) {
+                    failures++
+                    if (!everConnected || failures > MAX_RETRIES) {
+                        _state.update { it.copy(message = e.message) }
+                        return
+                    }
+                    _state.update { it.copy(link = Link.Connecting(adapter.name), readings = emptyMap()) }
+                    delay(RETRY_MS * failures)
+                }
+            }
+        } finally {
+            scanner.stop(USER)
+            watch = LiveWatch()
+            _state.update {
+                it.copy(link = Link.Off, scanning = false, livePids = emptyList(), readings = emptyMap(), liveIssues = emptyList(),
+                    scan = store.history.value.firstOrNull(), tyres = scanner.readings.value)
+            }
+        }
+    }
+
+    private suspend fun withSession(adapter: Adapter, onReady: () -> Unit) {
+        val current = withContext(Dispatchers.IO) { ObdSession(open(adapter)) }
+        try {
+            withContext(Dispatchers.IO) { current.start() }
+            onReady()
+            session = current
+            if (adapter != Adapter.Demo) store.lastAdapter = adapter
+            val demo = adapter == Adapter.Demo
+            _state.update {
+                it.copy(link = Link.On(adapter.name, demo), livePids = current.livePids, tyres = if (demo) DEMO_TYRES else it.tyres)
+            }
+            if (!demo) scanner.start(USER)
+            readLive(current)
+            scan(current, save = true)
+            poll(current)
+        } finally {
+            session = null
+            current.close()
+        }
+    }
+
+    /** Returns when the car has stopped answering, which means the ignition is off. */
+    private suspend fun poll(current: ObdSession) {
+        var silent = 0
+        var nextScan = System.currentTimeMillis() + RESCAN_MS
+        while (true) {
+            delay(POLL_MS)
+            readLive(current)
+            silent = if (_state.value.readings.isEmpty()) silent + 1 else 0
+            if (silent >= SILENT_POLLS && current.livePids.isNotEmpty()) return
+            if (System.currentTimeMillis() >= nextScan && !_state.value.scanning) {
+                val known = _state.value.scan?.allCodes.orEmpty().toSet()
+                val latest = scan(current, save = false)
+                val fresh = HealthEngine.codeIssues(latest).filter { it.code !in known }
+                if (fresh.isNotEmpty() && !latest.demo) store.saveScan(latest)
+                fresh.forEach(::announce)
+                nextScan = System.currentTimeMillis() + RESCAN_MS
+            }
+        }
+    }
+
+    private suspend fun readLive(current: ObdSession) {
+        // A value the car stops sending is dropped, so an old number is never shown as live.
+        val readings = withContext(Dispatchers.IO) {
+            current.livePids.mapNotNull { pid -> current.read(pid)?.let { pid to it } }.toMap()
+        }
+        val state = _state.value
+        val trusted = if (state.demo || store.tyresConfirmed.value) state.tyres else emptyMap()
+        val raised = watch.update(readings, trusted, store.profile.value.targets, System.currentTimeMillis())
+        _state.update { it.copy(readings = readings, liveIssues = watch.active) }
+        raised.forEach(::announce)
+    }
+
+    private suspend fun scan(current: ObdSession, save: Boolean): ScanRecord {
+        _state.update { it.copy(scanning = true) }
+        try {
+            val result = withContext(Dispatchers.IO) { current.scan() }
+            val record = ScanRecord.from(result, _state.value.readings, System.currentTimeMillis(), _state.value.demo)
+            if (save && !record.demo) store.saveScan(record)
+            record.odometerKm?.takeIf { !record.demo }?.let { store.saveProfile(store.profile.value.copy(odometerKm = it)) }
+            _state.update { it.copy(scan = record) }
+            return record
+        } finally {
+            _state.update { it.copy(scanning = false) }
+        }
+    }
+
+    private fun announce(issue: Issue) {
+        if (issue.severity == Severity.PLAN) return
+        Notifier.alert(context, issue)
+        if (store.profile.value.spokenAlerts) speaker.say("${issue.title}. ${issue.action}")
+    }
+
+    private fun open(adapter: Adapter): Transport = try {
+        when (adapter) {
+            is Adapter.Bluetooth -> BluetoothConnector(context).connect(adapter.address)
+            is Adapter.Wifi -> WifiConnector(context).connect(adapter.host, adapter.port)
+            Adapter.Demo -> DemoTransport()
+        }
+    } catch (e: SecurityException) {
+        throw ObdException("Allow Nearby devices for Car Health in Android settings, then try again.", e)
+    } catch (e: CancellationException) {
+        throw e
+    }
+
+    private companion object {
+        const val USER = "drive"
+        const val POLL_MS = 700L
+        const val RESCAN_MS = 5 * 60_000L
+        const val RETRY_MS = 5_000L
+        const val MAX_RETRIES = 6
+        const val SILENT_POLLS = 15
+        val DEMO_TYRES: Map<Wheel, TyreReading> get() = System.currentTimeMillis().let { now ->
+            mapOf(
+                Wheel.FRONT_LEFT to TyreReading(33.0, 38, now), Wheel.FRONT_RIGHT to TyreReading(32.0, 39, now),
+                Wheel.REAR_LEFT to TyreReading(27.0, 41, now), Wheel.REAR_RIGHT to TyreReading(33.0, 37, now),
+            )
+        }
+    }
+}

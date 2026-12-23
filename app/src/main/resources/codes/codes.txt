@@ -1,0 +1,190 @@
+# code|title|family key from families.txt
+C0035|Front-left wheel speed sensor|wheelspeed
+C0040|Front-right wheel speed sensor|wheelspeed
+C0045|Rear-left wheel speed sensor|wheelspeed
+C0050|Rear-right wheel speed sensor|wheelspeed
+P0010|Intake camshaft actuator circuit, bank 1|vvt
+P0011|Intake camshaft timing too advanced, bank 1|vvt
+P0012|Intake camshaft timing too retarded, bank 1|vvt
+P0013|Exhaust camshaft actuator circuit, bank 1|vvt
+P0014|Exhaust camshaft timing too advanced, bank 1|vvt
+P0015|Exhaust camshaft timing too retarded, bank 1|vvt
+P0016|Crankshaft and camshaft out of step, bank 1 sensor A|timing
+P0017|Crankshaft and camshaft out of step, bank 1 sensor B|timing
+P0018|Crankshaft and camshaft out of step, bank 2 sensor A|timing
+P0019|Crankshaft and camshaft out of step, bank 2 sensor B|timing
+P0020|Intake camshaft actuator circuit, bank 2|vvt
+P0021|Intake camshaft timing too advanced, bank 2|vvt
+P0022|Intake camshaft timing too retarded, bank 2|vvt
+P0030|Oxygen sensor heater control, bank 1 sensor 1|o2heater
+P0036|Oxygen sensor heater control, bank 1 sensor 2|o2heater
+P0087|Fuel rail pressure too low|fuelpressure
+P0088|Fuel rail pressure too high|fuelpressure
+P0089|Fuel pressure regulator performance|fuelpressure
+P0100|Airflow sensor circuit|airflow
+P0101|Airflow sensor range or performance|airflow
+P0102|Airflow sensor signal low|airflow
+P0103|Airflow sensor signal high|airflow
+P0104|Airflow sensor signal intermittent|airflow
+P0105|Manifold pressure sensor circuit|map
+P0106|Manifold pressure sensor range or performance|map
+P0107|Manifold pressure sensor signal low|map
+P0108|Manifold pressure sensor signal high|map
+P0110|Intake air temperature sensor circuit|airtemp
+P0111|Intake air temperature sensor range or performance|airtemp
+P0112|Intake air temperature sensor signal low|airtemp
+P0113|Intake air temperature sensor signal high|airtemp
+P0115|Coolant temperature sensor circuit|coolanttemp
+P0116|Coolant temperature sensor range or performance|coolanttemp
+P0117|Coolant temperature sensor signal low|coolanttemp
+P0118|Coolant temperature sensor signal high|coolanttemp
+P0120|Throttle or pedal position sensor A circuit|throttle
+P0121|Throttle or pedal position sensor A range or performance|throttle
+P0122|Throttle or pedal position sensor A signal low|throttle
+P0123|Throttle or pedal position sensor A signal high|throttle
+P0125|Coolant too cool for normal fuel control|thermostat
+P0128|Coolant below thermostat temperature|thermostat
+P0130|Oxygen sensor circuit, bank 1 sensor 1|o2sensor
+P0131|Oxygen sensor signal low, bank 1 sensor 1|o2sensor
+P0132|Oxygen sensor signal high, bank 1 sensor 1|o2sensor
+P0133|Oxygen sensor slow response, bank 1 sensor 1|o2sensor
+P0134|Oxygen sensor no activity, bank 1 sensor 1|o2sensor
+P0135|Oxygen sensor heater, bank 1 sensor 1|o2heater
+P0136|Oxygen sensor circuit, bank 1 sensor 2|o2sensor
+P0137|Oxygen sensor signal low, bank 1 sensor 2|o2sensor
+P0138|Oxygen sensor signal high, bank 1 sensor 2|o2sensor
+P0139|Oxygen sensor slow response, bank 1 sensor 2|o2sensor
+P0140|Oxygen sensor no activity, bank 1 sensor 2|o2sensor
+P0141|Oxygen sensor heater, bank 1 sensor 2|o2heater
+P0150|Oxygen sensor circuit, bank 2 sensor 1|o2sensor
+P0151|Oxygen sensor signal low, bank 2 sensor 1|o2sensor
+P0152|Oxygen sensor signal high, bank 2 sensor 1|o2sensor
+P0153|Oxygen sensor slow response, bank 2 sensor 1|o2sensor
+P0154|Oxygen sensor no activity, bank 2 sensor 1|o2sensor
+P0155|Oxygen sensor heater, bank 2 sensor 1|o2heater
+P0156|Oxygen sensor circuit, bank 2 sensor 2|o2sensor
+P0157|Oxygen sensor signal low, bank 2 sensor 2|o2sensor
+P0158|Oxygen sensor signal high, bank 2 sensor 2|o2sensor
+P0159|Oxygen sensor slow response, bank 2 sensor 2|o2sensor
+P0160|Oxygen sensor no activity, bank 2 sensor 2|o2sensor
+P0161|Oxygen sensor heater, bank 2 sensor 2|o2heater
+P0171|Fuel mixture too lean, bank 1|lean
+P0172|Fuel mixture too rich, bank 1|rich
+P0174|Fuel mixture too lean, bank 2|lean
+P0175|Fuel mixture too rich, bank 2|rich
+P0190|Fuel rail pressure sensor circuit|fuelpressure
+P0191|Fuel rail pressure sensor range or performance|fuelpressure
+P0192|Fuel rail pressure sensor signal low|fuelpressure
+P0193|Fuel rail pressure sensor signal high|fuelpressure
+P0201|Injector circuit, cylinder 1|injector
+P0202|Injector circuit, cylinder 2|injector
+P0203|Injector circuit, cylinder 3|injector
+P0204|Injector circuit, cylinder 4|injector
+P0205|Injector circuit, cylinder 5|injector
+P0206|Injector circuit, cylinder 6|injector
+P0207|Injector circuit, cylinder 7|injector
+P0208|Injector circuit, cylinder 8|injector
+P0217|Engine coolant too hot|overheat
+P0218|Gearbox fluid too hot|geartemp
+P0221|Throttle or pedal position sensor B range or performance|throttle
+P0222|Throttle or pedal position sensor B signal low|throttle
+P0223|Throttle or pedal position sensor B signal high|throttle
+P0230|Fuel pump primary circuit|fuelpressure
+P0234|Turbo or supercharger pressure too high|boost
+P0299|Turbo or supercharger pressure too low|boost
+P0300|Misfire in several cylinders|misfire
+P0301|Misfire in cylinder 1|misfire
+P0302|Misfire in cylinder 2|misfire
+P0303|Misfire in cylinder 3|misfire
+P0304|Misfire in cylinder 4|misfire
+P0305|Misfire in cylinder 5|misfire
+P0306|Misfire in cylinder 6|misfire
+P0307|Misfire in cylinder 7|misfire
+P0308|Misfire in cylinder 8|misfire
+P0325|Knock sensor 1 circuit|knock
+P0327|Knock sensor 1 signal low|knock
+P0328|Knock sensor 1 signal high|knock
+P0330|Knock sensor 2 circuit|knock
+P0335|Crankshaft position sensor A circuit|crank
+P0336|Crankshaft position sensor A range or performance|crank
+P0340|Camshaft position sensor A circuit, bank 1|cam
+P0341|Camshaft position sensor A range or performance, bank 1|cam
+P0351|Ignition coil circuit, cylinder 1|coil
+P0352|Ignition coil circuit, cylinder 2|coil
+P0353|Ignition coil circuit, cylinder 3|coil
+P0354|Ignition coil circuit, cylinder 4|coil
+P0355|Ignition coil circuit, cylinder 5|coil
+P0356|Ignition coil circuit, cylinder 6|coil
+P0357|Ignition coil circuit, cylinder 7|coil
+P0358|Ignition coil circuit, cylinder 8|coil
+P0380|Glow plug or heater circuit A|glow
+P0400|Exhaust gas recirculation flow|egr
+P0401|Exhaust gas recirculation flow too low|egr
+P0402|Exhaust gas recirculation flow too high|egr
+P0403|Exhaust gas recirculation control circuit|egr
+P0404|Exhaust gas recirculation range or performance|egr
+P0410|Secondary air injection system|secondaryair
+P0411|Secondary air injection flow incorrect|secondaryair
+P0420|Catalytic converter efficiency low, bank 1|catalyst
+P0430|Catalytic converter efficiency low, bank 2|catalyst
+P0440|Fuel vapour system fault|evap
+P0441|Fuel vapour purge flow incorrect|evap
+P0442|Fuel vapour system small leak|evap
+P0443|Fuel vapour purge valve circuit|evap
+P0446|Fuel vapour vent control circuit|evap
+P0455|Fuel vapour system large leak|evap
+P0456|Fuel vapour system very small leak|evap
+P0480|Cooling fan 1 control circuit|fan
+P0481|Cooling fan 2 control circuit|fan
+P0500|Vehicle speed sensor A|speed
+P0501|Vehicle speed sensor A range or performance|speed
+P0505|Idle control system|idle
+P0506|Idle speed lower than expected|idle
+P0507|Idle speed higher than expected|idle
+P0520|Engine oil pressure sensor or switch circuit|oilpressure
+P0521|Engine oil pressure sensor range or performance|oilpressure
+P0522|Engine oil pressure sensor signal low|oilpressure
+P0523|Engine oil pressure sensor signal high|oilpressure
+P0524|Engine oil pressure too low|oilpressure
+P0560|System voltage|voltage
+P0562|System voltage low|voltage
+P0563|System voltage high|voltage
+P0601|Engine computer memory checksum error|ecu
+P0602|Engine computer programming error|ecu
+P0603|Engine computer keep-alive memory error|ecu
+P0604|Engine computer RAM error|ecu
+P0605|Engine computer ROM error|ecu
+P0606|Engine computer processor fault|ecu
+P0700|Gearbox control system fault|gearbox
+P0704|Clutch switch input circuit|clutch
+P0705|Gear position sensor circuit|gearbox
+P0706|Gear position sensor range or performance|gearbox
+P0710|Gearbox fluid temperature sensor A circuit|gearbox
+P0715|Input or turbine speed sensor A circuit|gearbox
+P0720|Output speed sensor circuit|gearbox
+P0730|Incorrect gear ratio|gearbox
+P0731|Gear 1 incorrect ratio|gearbox
+P0732|Gear 2 incorrect ratio|gearbox
+P0733|Gear 3 incorrect ratio|gearbox
+P0734|Gear 4 incorrect ratio|gearbox
+P0740|Torque converter clutch circuit|torqueconv
+P0741|Torque converter clutch stuck off or slipping|torqueconv
+P0750|Shift solenoid A|gearbox
+P0755|Shift solenoid B|gearbox
+P0A80|Replace hybrid battery pack|hybrid
+P0AA6|High-voltage system insulation fault|hybrid
+P2002|Diesel particulate filter efficiency low, bank 1|dpf
+P20EE|NOx catalyst efficiency low, bank 1|nox
+P2135|Throttle or pedal position sensors A and B disagree|throttle
+P2200|NOx sensor circuit, bank 1|nox
+P2452|Diesel particulate filter pressure sensor A circuit|dpf
+P2453|Diesel particulate filter pressure sensor A range or performance|dpf
+P2463|Diesel particulate filter soot build-up|dpf
+U0001|High-speed data network fault|network
+U0073|Control unit communication bus off|network
+U0100|Lost communication with the engine computer|network
+U0101|Lost communication with the gearbox computer|network
+U0121|Lost communication with the ABS computer|network
+U0140|Lost communication with the body computer|network
+U0151|Lost communication with the airbag computer|network
+U0155|Lost communication with the instrument cluster|network

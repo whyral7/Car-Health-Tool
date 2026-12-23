@@ -1,0 +1,42 @@
+# family key|tests to ask for, separated by ;|what not to pay for yet
+vvt|Oil level and grade check; Test of the oil control valve; Timing chain or belt inspection|Replacing the timing chain before the oil and control valve are checked
+o2heater|Heater fuse check; Heater resistance test on the sensor|Replacing the engine computer or more than one sensor
+airflow|Intake leak check; Live airflow reading at idle; Sensor cleaning|A new airflow sensor before cleaning and a leak check
+map|Vacuum hose inspection; Sensor voltage test|A new sensor before the hose is checked
+airtemp|Connector check; Live temperature compared with the real air temperature|A new airflow sensor without a reading that proves it
+coolanttemp|Coolant level check; Live temperature compared with a thermometer|A new thermostat or radiator without testing the sensor
+thermostat|Coolant level check; Warm-up time watched on a scanner|A new radiator or water pump for this code alone
+throttle|Throttle body inspection and cleaning; Live reading of both sensors|A new throttle body before cleaning and a wiring check
+o2sensor|Exhaust leak check; Live sensor graph with the engine warm|A new catalytic converter for this code alone
+lean|Smoke test for air leaks; Fuel pressure test; Airflow sensor cleaning|New oxygen sensors, which usually only report the problem
+rich|Air filter check; Fuel pressure test; Injector leak test|A new catalytic converter before the cause is fixed
+fuelpressure|Fuel pressure gauge test; Fuel filter check; Pump voltage test|A new fuel pump without a pressure reading
+injector|Injector resistance test; Wiring check; Swap test with another cylinder|A full injector set when one cylinder is named
+overheat|Coolant leak pressure test; Fan test; Thermostat test; Head gasket test if it boiled over|Topping up with coolant and driving on without finding the leak
+geartemp|Fluid level and condition check; Cooler flow check|A gearbox rebuild before the fluid and cooler are checked
+boost|Boost hose leak test; Control valve test; Turbo shaft play check|A new turbo before the hoses and control valve are tested
+misfire|Spark plug inspection; Swap test of the ignition coil; Compression test if it continues|All coils and injectors at once without a swap test
+knock|Sensor bolt torque check; Wiring check|Engine work without hearing or measuring a knock
+crank|Sensor signal test; Sensor gap and ring inspection|A new engine computer before the sensor is tested
+cam|Sensor signal test; Timing mark check|A timing job before the sensor and wiring are tested
+timing|Timing mark check; Chain or belt inspection; Sensor signal comparison|Clearing the code and driving on
+coil|Swap test with another cylinder; Connector check; Spark plug inspection|All coils when only one fails the swap test
+glow|Glow plug resistance test; Relay test|Injector work before the plugs are tested
+egr|Valve inspection and cleaning; Valve movement test|A new valve before cleaning
+catalyst|Exhaust leak check; Oxygen sensor graph; Converter temperature or back-pressure test|A new converter without test readings, or deleting the converter
+evap|Fuel cap seal check; Smoke test; Purge valve test|A new fuel tank or canister before a smoke test
+secondaryair|Pump power test; Valve and hose check|A new oxygen sensor for this code alone
+fan|Fuse and relay check; Fan powered directly as a test|A new radiator for this code alone
+dpf|Soot level reading; Pressure sensor and hose check; Forced cleaning cycle|Removing the filter, which is illegal in many places
+nox|Fluid level and quality test; Sensor reading; Injector inspection|A new catalyst before the fluid and sensors are tested
+speed|Live speed reading compared with a phone GPS; Connector check|A new instrument cluster before the sensor is tested
+idle|Throttle body cleaning; Smoke test for air leaks; Idle relearn|A new throttle body before cleaning
+oilpressure|Oil level check; Mechanical gauge pressure test|Driving to the workshop. Ask for a tow
+voltage|Battery load test; Alternator output test; Terminal cleaning|A new battery without an alternator test, or the other way round
+ecu|Battery test; Power and earth check; Software version check|A new engine computer before power, earth and software are checked
+gearbox|Fluid level and condition check; Gearbox control unit scan; Solenoid test|A rebuild before the fluid and electrical parts are tested
+torqueconv|Fluid check; Lock-up solenoid test|A new torque converter before the solenoid is tested
+clutch|Switch adjustment check; Switch continuity test|A clutch replacement for this code alone
+hybrid|Battery module voltage readings; Insulation test; Cooling fan check|Work by anyone without high-voltage training
+wheelspeed|Sensor cleaning; Live speed of all four wheels; Wheel bearing check|A new ABS unit before the sensor is tested
+network|Battery test; Connector and earth check; Full scan of every control unit|A new control unit before the wiring is tested

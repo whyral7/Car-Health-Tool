@@ -1,0 +1,146 @@
+package com.carhealth.obd
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.carhealth.obd.auto.SpokenHealthService
+import com.carhealth.obd.auto.CarLines
+import com.carhealth.obd.data.*
+import com.carhealth.obd.drive.Link
+import com.carhealth.obd.health.TyreTargets
+import com.carhealth.obd.health.Verdict
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h1900dp-xhdpi")
+abstract class ScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    protected val app get() = rule.activity.app
+
+    /** Screens are written to app/build/screens for a person to look at. */
+    protected fun shot(name: String) {
+        rule.waitForIdle()
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    protected fun tap(text: String) { rule.onAllNodesWithText(text).onFirst().performScrollTo().performClick(); rule.waitForIdle() }
+    protected fun tab(text: String) { rule.onNodeWithText(text).performClick(); rule.waitForIdle() }
+
+    /** The app's timers run on Android's clock, which stands still in tests unless it is moved. */
+    protected fun await(what: () -> Boolean) = rule.waitUntil(20_000) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        what()
+    }
+
+    protected fun connectDemo() {
+        app.store.saveProfile(CarProfile("Hyundai i20 2019", targets = TyreTargets(33.0, 33.0)))
+        app.hub.connect(Adapter.Demo)
+        await { app.hub.state.value.run { scan?.demo == true && !scanning && liveIssues.isNotEmpty() } }
+    }
+
+    @After fun off() {
+        app.hub.disconnect()
+        await { app.hub.state.value.link == Link.Off }
+    }
+}
+
+/** The main journeys. Split in two so they run side by side. */
+class JourneyTest : ScreensTest() {
+    @Test fun `first launch and connect page`() {
+        shot("01-first-launch")
+        rule.onNodeWithText("Not checked", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("Check your car").assertExists()
+        tap("Connect your scanner")
+        shot("02-connect")
+    }
+
+    @Test fun `demo car end to end`() {
+        connectDemo()
+        assertEquals(Verdict.SOON, app.hub.state.value.health.verdict)
+        app.store.saveReminder(Reminder(ReminderKind.PUC, LocalDate.now().plusDays(9), null))
+        shot("03-health")
+        tap("Misfire in cylinder 1")
+        shot("04-code")
+        rule.onNodeWithText("Do not pay for this yet").assertExists()
+        tab("Live"); shot("05-live")
+        tab("Tyres"); shot("06-tyres")
+        tab("Garage"); shot("07-garage")
+        tap("Buying a used car?"); shot("08-used")
+        assertTrue("demo scans must not enter history", app.store.history.value.isEmpty())
+    }
+
+    @Test fun `clearing asks first and is refused with the engine running`() {
+        connectDemo()
+        tap("Clear codes and engine light")
+        rule.onNodeWithText("Clear the codes?").assertExists()
+        rule.onNodeWithText("Clear codes").performClick()
+        await { rule.onAllNodesWithText("Switch the engine off", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, app.hub.state.value.scan!!.stored!!.size)
+    }
+}
+
+class PagesTest : ScreensTest() {
+    @Test fun `garage pages`() {
+        tab("Garage")
+        tap("Look up a fault code")
+        rule.onNodeWithText("Code or words, such as P0301 or misfire").performTextInput("P0420")
+        rule.onNodeWithText("Catalytic converter efficiency low, bank 1").assertExists()
+        shot("09-lookup")
+        tab("Garage"); tap("Service and papers"); tap("Engine oil and filter"); shot("10-reminders")
+        rule.onNodeWithText("Due at odometer, km").performTextInput("45000")
+        tap("Save")
+        assertEquals(45_000, app.store.reminders.value.single().dueKm)
+        tab("Garage"); tap("Your car"); shot("11-car")
+        rule.onNodeWithText("Front, psi").performTextInput("5")
+        rule.onNodeWithText("Enter 20 to 80 psi.").assertExists()
+        tab("Garage"); tap("Android Auto"); shot("12-auto")
+        tab("Garage"); tap("Past scans"); shot("13-history")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-night-xhdpi") fun `dark theme`() {
+        connectDemo()
+        shot("20-dark-health")
+        tab("Live"); shot("21-dark-live")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi", fontScale = 1.6f) fun `large text`() {
+        connectDemo()
+        shot("30-large-health")
+        tab("Live"); shot("31-large-live")
+    }
+
+    @Test fun `android auto media list`() {
+        connectDemo()
+        val service = Robolectric.setupService(SpokenHealthService::class.java)
+        assertNull("strangers must not read car data", service.onGetRoot("com.example.other", 99_999, null))
+        assertNotNull(service.onGetRoot(app.packageName, android.os.Process.myUid(), null))
+        val state = app.hub.state.value
+        assertEquals("Get this looked at soon", CarLines.health(state).first().title)
+        assertTrue(CarLines.gauges(state).any { it.title.startsWith("Coolant 90") })
+        assertEquals("Low. Add air.", CarLines.tyres(state, app.store.profile.value.targets, System.currentTimeMillis())[2].detail)
+        service.onDestroy()
+    }
+}
