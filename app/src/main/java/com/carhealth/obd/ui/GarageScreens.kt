@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private data class Entry(val route: String, val icon: Int, val title: String, val detail: String)
+
 @Composable
 fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     val history by app.store.history.collectAsStateWithLifecycle()
@@ -51,13 +54,19 @@ fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     val profile by app.store.profile.collectAsStateWithLifecycle()
     val quiet = LocalTones.current.quiet
     Page("Garage") {
-        InfoRow(R.drawable.ic_garage, quiet, "Your car", profile.name.ifBlank { "Add its name and tyre pressures" }) { nav.open("car") }
-        InfoRow(R.drawable.ic_wrench, quiet, "Service and papers",
-            if (reminders.isEmpty()) "Oil, insurance, PUC and more" else if (reminders.size == 1) "1 reminder set" else "${reminders.size} reminders set") { nav.open("reminders") }
-        InfoRow(R.drawable.ic_scan, quiet, "Past scans", if (history.isEmpty()) "None yet" else "${history.size} saved") { nav.open("history") }
-        InfoRow(R.drawable.ic_info, quiet, "Buying a used car?", "Look for signs that faults were hidden") { nav.open("used") }
-        InfoRow(R.drawable.ic_search, quiet, "Look up a fault code", "Works without a scanner or internet") { nav.open("codes") }
-        InfoRow(R.drawable.ic_live, quiet, "Android Auto", "How to show this on your car's screen") { nav.open("auto") }
+        val reminderText = when (reminders.size) { 0 -> "Oil, insurance, PUC and more"; 1 -> "1 reminder set"; else -> "${reminders.size} reminders set" }
+        Rows(listOf(
+            Entry("car", R.drawable.ic_garage, "Your car", profile.name.ifBlank { "Add its name and tyre pressures" }),
+            Entry("reminders", R.drawable.ic_wrench, "Service and papers", reminderText),
+            Entry("history", R.drawable.ic_scan, "Past scans", if (history.isEmpty()) "None yet" else "${history.size} saved"),
+        )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
+        SectionTitle("Tools")
+        Rows(listOf(
+            Entry("used", R.drawable.ic_info, "Buying a used car?", "Look for signs that faults were hidden"),
+            Entry("codes", R.drawable.ic_search, "Look up a fault code", "Works without a scanner or internet"),
+            Entry("connect", R.drawable.ic_plug, "Scanner", "Connect or change your scanner"),
+            Entry("auto", R.drawable.ic_live, "Android Auto", "How to show this on your car's screen"),
+        )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
         Muted("Everything stays on this phone unless you share it. The app reads what the car's computers report and does not replace a mechanic's inspection.")
     }
 }
@@ -74,7 +83,7 @@ fun UsedCarScreen(state: CarState, nav: Navigator) = Page("Used-car check", nav:
         val (band, headline) = UsedCarCheck.headline(clues)
         if (scan.demo) Muted("These results come from the demo car.")
         InfoRow(band.icon(), band.tone(), headline, "These are clues, not proof. Ask the seller about each one.")
-        clues.forEach { InfoRow(it.band.icon(), it.band.tone(), it.title, it.detail) }
+        Rows(clues) { LineItem(it.band.icon(), it.band.tone(), it.title, it.detail) }
     }
     SectionTitle("Check these by eye")
     Bullets(listOf(
@@ -93,8 +102,8 @@ fun CodeSearchScreen(nav: Navigator) {
     Page("Look up a code", nav::back) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Code or words, such as P0301 or misfire") }, singleLine = true)
         if (results.isEmpty()) Muted("Nothing found. A code is one letter and four characters, such as P0420.")
-        results.take(40).forEach { info ->
-            InfoRow(info.severity.icon(), info.severity.tone(), info.title, "", "${info.code} · ${info.severity.label}") { nav.open("code/${info.code}") }
+        if (results.isNotEmpty()) Rows(results.take(40)) { info ->
+            LineItem(info.severity.icon(), info.severity.tone(), info.title, "", "${info.code} · ${info.severity.label}") { nav.open("code/${info.code}") }
         }
         if (results.size > 40) Muted("Showing 40 of ${results.size}. Type more to narrow it down.")
     }
@@ -155,14 +164,14 @@ private fun NumberField(
     isError = error, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 
 @Composable
-fun ReminderRow(reminder: Reminder, today: LocalDate, odometerKm: Int?, onClick: () -> Unit) {
+fun ReminderItem(reminder: Reminder, today: LocalDate, odometerKm: Int?, onClick: () -> Unit) {
     val tones = LocalTones.current
     val (icon, tone) = when (reminder.state(today, odometerKm)) {
         Reminder.State.OVERDUE -> R.drawable.ic_warning to tones.stop
         Reminder.State.SOON -> R.drawable.ic_warning to tones.soon
         Reminder.State.LATER -> R.drawable.ic_check to tones.good
     }
-    InfoRow(icon, tone, reminder.kind.label, reminder.describe(today, odometerKm), onClick = onClick)
+    LineItem(icon, tone, reminder.kind.label, reminder.describe(today, odometerKm), onClick = onClick)
 }
 
 private val SHORT_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
@@ -174,12 +183,12 @@ fun RemindersScreen(app: CarHealthApp, nav: Navigator) {
     var editing by rememberSaveable { mutableStateOf<ReminderKind?>(null) }
     val today = LocalDate.now()
     Page("Service and papers", nav::back) {
-        ReminderKind.entries.forEach { kind ->
+        Rows(ReminderKind.entries) { kind ->
             val reminder = reminders.firstOrNull { it.kind == kind }
             when {
                 editing == kind -> ReminderForm(kind, reminder, onDone = { editing = null }, app)
-                reminder != null -> ReminderRow(reminder, today, profile.odometerKm) { editing = kind }
-                else -> InfoRow(R.drawable.ic_wrench, LocalTones.current.quiet, kind.label, "Tap to set") { editing = kind }
+                reminder != null -> ReminderItem(reminder, today, profile.odometerKm) { editing = kind }
+                else -> LineItem(R.drawable.ic_wrench, LocalTones.current.quiet, kind.label, "Tap to set") { editing = kind }
             }
         }
         if (profile.odometerKm == null) Muted("Add your odometer reading under Your car to track service by distance.")
@@ -192,7 +201,7 @@ private fun ReminderForm(kind: ReminderKind, current: Reminder?, onDone: () -> U
     var date by rememberSaveable { mutableStateOf(current?.dueDate) }
     var km by rememberSaveable { mutableStateOf(current?.dueKm?.toString().orEmpty()) }
     var picking by remember { mutableStateOf(false) }
-    Panel {
+    Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
         Text(kind.label, style = MaterialTheme.typography.titleMedium)
         QuietButton(date?.let { "Due ${SHORT_DATE.format(it)}" } ?: if (kind.usesKm) "Choose a due date" else "Choose the expiry date") { picking = true }
         if (kind.usesKm) NumberField(km, { km = it }, "Due at odometer, km", 7)
@@ -221,7 +230,7 @@ private fun ReminderForm(kind: ReminderKind, current: Reminder?, onDone: () -> U
 fun AndroidAutoScreen(nav: Navigator) = Page("Android Auto", nav::back) {
     Text("Your car's screen can list the car's health, live readings and tyres. Tap a line to hear it read aloud.", style = MaterialTheme.typography.bodyLarge)
     SectionTitle("Turn it on once")
-    Bullets(listOf(
+    Steps(listOf(
         "Open Android's Settings and search for Android Auto.",
         "Scroll to Version and tap it. Tap \"Version and permission info\" 10 times, until it offers developer settings, then accept.",
         "Open the three-dot menu, then Developer settings.",

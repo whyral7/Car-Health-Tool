@@ -9,7 +9,7 @@ An Android app that reads a car through an OBD-II scanner and explains the resul
 - **Tyres:** pressure and temperature from JK Tyre Treel sensors (see limits below).
 - **Drive monitoring:** warns by notification and voice about overheating, charging faults, tyre problems and new fault codes.
 - **Garage:** service, insurance and PUC reminders, past scans, a used-car check, and 189 fault codes that can be looked up offline.
-- **Send to Claude:** shares a full report as text. The last 6 characters of the VIN are left out.
+- **Ask Claude:** shares a full report as text. The last 6 characters of the VIN are left out.
 - **Clear codes:** only after a confirmation, only with the engine off, and only after a copy is saved.
 - **Demo car:** try everything without a scanner.
 
@@ -49,3 +49,7 @@ A signed release needs `CAR_HEALTH_KEYSTORE` (path) and `CAR_HEALTH_KEYSTORE_PAS
 | `drive` | Connection owner, foreground service, voice, reminders |
 | `auto` | Android Auto, media and template versions |
 | `ui` | Compose screens |
+
+## Credits
+
+Typeface: [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License (`app/src/main/assets/licenses`).

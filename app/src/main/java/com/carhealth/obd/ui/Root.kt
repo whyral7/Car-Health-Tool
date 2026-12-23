@@ -1,7 +1,22 @@
 package com.carhealth.obd.ui
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -17,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +57,9 @@ private val TABS = listOf(
     Triple("garage", "Garage", R.drawable.ic_garage),
 )
 
+/** Pages that open on the dark stage. */
+private val STAGE_ROUTES = setOf("health", "live", "tyres")
+
 @Composable
 fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
     var stack by rememberSaveable { mutableStateOf(listOf(start)) }
@@ -59,21 +76,45 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
         }
     }
 
+    val route = stack.last()
+    val pages = rememberSaveableStateHolder()
+    val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    val onStage = route in STAGE_ROUTES
+    SideEffect {
+        // The stage is dark in both themes, so the clock and battery icons must stay light on it.
+        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark && !onStage }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.navigationBars,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                TABS.forEach { (route, label, icon) ->
-                    NavigationBarItem(stack.first() == route, { nav.tab(route) }, { Glyph(icon) }, label = { Text(label) })
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+                TABS.forEach { (tab, label, icon) ->
+                    NavigationBarItem(stack.first() == tab, { nav.tab(tab) }, { Glyph(icon) }, label = { Text(label, style = MaterialTheme.typography.labelMedium) })
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            val route = stack.last()
-            // Each page keeps its own scroll position and form fields.
-            key(route) {
+        AnimatedContent(
+            stack, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            transitionSpec = {
+                // Going deeper slides in from the right, going back slides out to it, and tabs only fade.
+                val step = when {
+                    targetState.first() != initialState.first() || targetState.size == initialState.size -> 0
+                    targetState.size > initialState.size -> 1
+                    else -> -1
+                }
+                (fadeIn(tween(220, 40)) + slideInHorizontally(tween(260)) { it / 8 * step }) togetherWith
+                    (fadeOut(tween(120)) + slideOutHorizontally(tween(260)) { -it / 8 * step })
+            },
+            contentKey = { it.joinToString(">") }, label = "page",
+        ) { shown ->
+            val route = shown.last()
+            // Keeps scroll position and typed text for when the user comes back.
+            pages.SaveableStateProvider(shown.joinToString(">")) {
                 val argument = route.substringAfter('/', "")
                 when (route.substringBefore('/')) {
                     "health" -> HealthScreen(app, state, nav)

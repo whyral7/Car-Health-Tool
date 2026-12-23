@@ -25,7 +25,7 @@ class BluetoothConnector(context: Context) {
     fun pairedDevices(): List<PairedDevice> = adapter?.bondedDevices.orEmpty()
         .filter { it.type != BluetoothDevice.DEVICE_TYPE_LE }
         .map { PairedDevice(it.name ?: it.address, it.address) }
-        .sortedByDescending { device -> ADAPTER_NAMES.any { device.name.contains(it, ignoreCase = true) } }
+        .sortedByDescending { looksLikeScanner(it.name) }
 
     /** Blocks for up to about 12 seconds per attempt. Call off the main thread. */
     fun connect(address: String): Transport {
@@ -49,9 +49,11 @@ class BluetoothConnector(context: Context) {
         throw ObdException("Could not reach the adapter. Check that it is plugged in and no other app is using it.", failure)
     }
 
-    private companion object {
-        val SERIAL_PORT: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
-        val ADAPTER_NAMES = listOf("obd", "elm", "vgate", "icar", "veepeak", "vlink")
+    companion object {
+        private val SERIAL_PORT: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private val SCANNER_NAMES = listOf("obd", "elm", "vgate", "icar", "veepeak", "vlink")
+
+        fun looksLikeScanner(name: String) = SCANNER_NAMES.any { name.contains(it, ignoreCase = true) }
     }
 }
 

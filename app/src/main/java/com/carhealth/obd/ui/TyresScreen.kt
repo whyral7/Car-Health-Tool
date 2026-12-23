@@ -22,6 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carhealth.obd.CarHealthApp
 import com.carhealth.obd.drive.CarState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.carhealth.obd.health.Band
+import com.carhealth.obd.health.TyreCheck
+import com.carhealth.obd.health.Verdict
 import com.carhealth.obd.health.Wheel
 import com.carhealth.obd.tpms.TyreScanner
 
@@ -44,15 +50,26 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
         onDispose { scanner.stop("screen") }
     }
 
-    Page("Tyres") {
-        Panel {
-            CarDiagram(emptyList(), state.tyres, profile.targets, now)
-            state.tyres.values.maxOfOrNull { it.at }?.let {
-                Muted("Last signal ${ago(it, now)}")
-            }
-        }
-        if (state.demo) Muted("These tyres belong to the demo car.")
-
+    val worst = state.tyres.filterValues { it.isFresh(now) }.map { (wheel, tyre) -> TyreCheck.explain(tyre, profile.targets.of(wheel)).band }
+    val (headline, glow) = when {
+        worst.isEmpty() -> (if (sensors.isEmpty()) "Feel every tyre" else "Waiting for your tyres") to Verdict.NOT_CHECKED.glow()
+        Band.BAD in worst -> "Stop and check a tyre" to Band.BAD.glow()
+        Band.WATCH in worst -> "A tyre needs a look" to Band.WATCH.glow()
+        Band.INFO in worst -> "Your tyres, right now" to Verdict.NOT_CHECKED.glow()
+        else -> "Your tyres look good" to Band.NORMAL.glow()
+    }
+    StagePage(glow, stage = {
+        Text(headline, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        val seen = state.tyres.values.maxOfOrNull { it.at }
+        Text(when {
+            state.demo -> "These tyres belong to the demo car."
+            seen != null -> "Last signal ${ago(seen, now)}"
+            sensors.isNotEmpty() -> "Sensors wake up after a few minutes of driving."
+            else -> "Link your JK Tyre Treel sensors to see pressure and heat at each wheel."
+        }, Modifier.padding(top = 8.dp, bottom = 24.dp), Stage.muted, style = MaterialTheme.typography.bodyLarge)
+        CarView(emptyList(), state.tyres, profile.targets, now, state.connected, false, 340.dp, showEmptyWheels = true,
+            onWheel = if (allowed && !state.demo) ({ choosing = it }) else null)
+    }) {
         if (!allowed) {
             Panel {
                 Text("Let the app hear your tyre sensors", style = MaterialTheme.typography.titleMedium)
@@ -61,7 +78,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
                     ask.launch((TyreScanner.requiredPermissions() + android.Manifest.permission.ACCESS_COARSE_LOCATION).toTypedArray())
                 }
             }
-            return@Page
+            return@StagePage
         }
         scanner.blockedReason()?.let { InfoRow(com.carhealth.obd.R.drawable.ic_warning, LocalTones.current.soon, "Cannot hear the sensors", it) }
 
@@ -75,10 +92,10 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
         }
 
         SectionTitle("Sensors")
-        Wheel.entries.forEach { wheel ->
+        Rows(Wheel.entries) { wheel ->
             val address = sensors[wheel]
-            InfoRow(com.carhealth.obd.R.drawable.ic_tyre, if (address == null) LocalTones.current.quiet else LocalTones.current.good,
-                wheel.label, address?.let { "Sensor $it" } ?: "Tap to choose a sensor") { choosing = wheel }
+            LineItem(com.carhealth.obd.R.drawable.ic_tyre, if (address == null) LocalTones.current.quiet else LocalTones.current.good,
+                wheel.label, address?.let { "Sensor $it" } ?: "Choose a sensor") { choosing = wheel }
         }
         if (nearby.isEmpty()) {
             Muted("No tyre sensors heard yet. Sensors inside tyres sleep when parked, so drive for 5 minutes and have a passenger open this page, or look right after you park.")

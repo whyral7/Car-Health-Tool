@@ -13,4 +13,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { CarHealthTheme { CarHealthRoot(app) } }
     }
+
+    override fun onStart() {
+        super.onStart()
+        app.hub.connectOnOpen()
+    }
 }

@@ -68,28 +68,36 @@ class CarHub(
     private var job: Job? = null
     private var session: ObdSession? = null
     private var watch = LiveWatch()
+    private var stoppedByUser = false
 
     init {
         scope.launch { scanner.readings.collect { tyres -> if (!_state.value.demo) _state.update { it.copy(tyres = tyres) } } }
     }
 
-    fun connect(adapter: Adapter) {
+    /** With [quiet], a failure is not mentioned. Used when the app tries by itself. */
+    fun connect(adapter: Adapter, quiet: Boolean = false) {
         val previous = job
         job = scope.launch {
             previous?.cancel()
             previous?.join()
-            hold(adapter)
+            hold(adapter, quiet)
         }
     }
 
     /** Reconnects to the scanner used last. Returns false if there is none yet. */
-    fun connectLast(): Boolean {
+    fun connectLast(quiet: Boolean = false): Boolean {
         if (_state.value.link !is Link.Off) return true
-        connect(store.lastAdapter ?: return false)
+        connect(store.lastAdapter ?: return false, quiet)
         return true
     }
 
+    /** Opening the app in the car should just work, unless the user has disconnected on purpose. */
+    fun connectOnOpen() {
+        if (!stoppedByUser) connectLast(quiet = true)
+    }
+
     fun disconnect() {
+        stoppedByUser = true
         job?.cancel()
     }
 
@@ -131,7 +139,7 @@ class CarHub(
         }
     }
 
-    private suspend fun hold(adapter: Adapter) {
+    private suspend fun hold(adapter: Adapter, quiet: Boolean) {
         var everConnected = false
         var failures = 0
         try {
@@ -141,6 +149,7 @@ class CarHub(
                 try {
                     withSession(adapter) {
                         everConnected = true
+                        stoppedByUser = false
                         failures = 0
                     }
                     _state.update { it.copy(message = "The car has gone to sleep. Disconnected to protect its battery.") }
@@ -148,7 +157,7 @@ class CarHub(
                 } catch (e: ObdException) {
                     failures++
                     if (!everConnected || failures > MAX_RETRIES) {
-                        _state.update { it.copy(message = e.message) }
+                        if (everConnected || !quiet) _state.update { it.copy(message = e.message) }
                         return
                     }
                     _state.update { it.copy(link = Link.Connecting(adapter.name), readings = emptyMap()) }

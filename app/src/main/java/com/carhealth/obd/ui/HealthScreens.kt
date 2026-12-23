@@ -1,15 +1,34 @@
 package com.carhealth.obd.ui
 
 import android.text.format.DateUtils
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.carhealth.obd.codes.Severity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carhealth.obd.CarHealthApp
-import com.carhealth.obd.R
 import com.carhealth.obd.codes.CodeLibrary
 import com.carhealth.obd.data.Adapter
 import com.carhealth.obd.data.ClaudeReport
@@ -33,7 +51,6 @@ import com.carhealth.obd.data.Reminder
 import com.carhealth.obd.data.ScanRecord
 import com.carhealth.obd.drive.CarState
 import com.carhealth.obd.drive.Link
-import com.carhealth.obd.health.Explain
 import com.carhealth.obd.health.Health
 import com.carhealth.obd.health.HealthEngine
 import com.carhealth.obd.health.Verdict
@@ -44,92 +61,125 @@ import java.time.LocalDate
 @Composable
 fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val profile by app.store.profile.collectAsStateWithLifecycle()
     val history by app.store.history.collectAsStateWithLifecycle()
     val reminders by app.store.reminders.collectAsStateWithLifecycle()
     val now = rememberNow()
     val health = state.health
+    val link = state.link
+    val busy = state.scanning || link is Link.Connecting
+    val send = { scan: ScanRecord ->
+        shareToClaude(context, ClaudeReport.build(profile, scan, state.liveIssues, state.tyres, history))
+    }
 
-    Page(profile.name.ifBlank { "Your car" }) {
-        VerdictCard(health, state, now)
+    // A small tap when a scan finishes, so nobody has to stare at the screen.
+    var felt by remember { mutableStateOf(state.scan?.at) }
+    LaunchedEffect(state.scan?.at) {
+        if (state.connected && state.scan?.at != felt) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        felt = state.scan?.at
+    }
 
-        when (val link = state.link) {
-            is Link.Off -> {
-                MainButton(if (app.store.lastAdapter == null) "Connect your scanner" else "Connect") {
-                    if (app.store.lastAdapter == null) nav.open("connect") else app.hub.connectLast()
-                }
-                if (app.store.lastAdapter == null) QuietButton("Try it with a demo car") { app.hub.connect(Adapter.Demo) }
-                else QuietButton("Use a different scanner") { nav.open("connect") }
-            }
-            is Link.Connecting -> {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    CircularProgressIndicator()
-                    Column {
-                        Text("Connecting to ${link.name}", style = MaterialTheme.typography.titleMedium)
-                        Muted("Keep the ignition on. This can take 30 seconds.")
-                    }
-                }
-                QuietButton("Cancel") { app.hub.disconnect() }
-            }
-            is Link.On -> MainButton(if (state.scanning) "Scanning" else "Scan again", enabled = !state.scanning) { app.hub.scanNow() }
+    StagePage(if (busy) Stage.muted else health.verdict.glow(), stage = {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(profile.name.ifBlank { "Your car" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            LinkState(link)
         }
-
-        if (health.issues.isNotEmpty() || state.tyres.isNotEmpty()) {
-            Panel { CarDiagram(health.issues, state.tyres, profile.targets, now) }
+        AnimatedContent(stageWords(state, health), Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            transitionSpec = { fadeIn(tween(420, 120)) togetherWith fadeOut(tween(160)) }, label = "verdict") { (headline, detail) ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(headline, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                Text(detail, style = MaterialTheme.typography.bodyLarge, color = Stage.muted)
+            }
         }
-
+        Spacer(Modifier.height(20.dp))
+        CarView(if (busy) emptyList() else health.issues, state.tyres, profile.targets, now, state.connected, busy)
+        Spacer(Modifier.height(12.dp))
+        val scan = state.scan
+        when {
+            link is Link.Off -> {
+                val known = app.store.lastAdapter != null
+                LampButton(if (known) "Connect" else "Connect your scanner") { if (known) app.hub.connectLast() else nav.open("connect") }
+                if (known) StageLink("Use a different scanner") { nav.open("connect") }
+                else StageLink("Look around with a demo car") { app.hub.connect(Adapter.Demo) }
+            }
+            link is Link.Connecting -> StageLink("Cancel") { app.hub.disconnect() }
+            scan != null && health.issues.isNotEmpty() -> {
+                LampButton("Ask Claude how to fix it", !state.scanning) { send(scan) }
+                StageLink("Scan again", !state.scanning) { app.hub.scanNow() }
+            }
+            else -> LampButton("Scan again", !state.scanning) { app.hub.scanNow() }
+        }
+        val note = when {
+            scan == null -> null
+            scan.demo -> "This is a demo car, not yours"
+            state.connected -> "Scanned ${ago(scan.at, now)}"
+            else -> "Last scan ${ago(scan.at, now)}"
+        }
+        if (note != null) Text(note, Modifier.fillMaxWidth().padding(top = 4.dp), Stage.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+    }) {
+        if (state.scan == null && link is Link.Off) {
+            SectionTitle("How it works")
+            Steps(listOf(
+                "Plug the scanner into the port under the dashboard.",
+                "Turn the ignition on and connect.",
+                "Read one clear answer: what is wrong, how urgent it is and what to do.",
+            ))
+        }
         if (health.issues.isNotEmpty()) {
-            SectionTitle("What needs attention")
-            health.issues.forEach { issue -> IssueRow(issue) { nav.open(issue.code?.let { "code/$it" } ?: "issue/${issue.id}") } }
-        }
-
-        state.scan?.let { scan ->
-            AskClaude { shareToClaude(context, ClaudeReport.build(profile, scan, state.liveIssues, state.tyres, history)) }
+            SectionTitle(if (health.issues.size == 1) "1 thing needs attention" else "${health.issues.size} things need attention")
+            Rows(health.issues) { issue ->
+                LineItem(issue.severity.icon(), issue.severity.tone(), issue.title, issue.meaning, "${issue.severity.label} · ${issue.area.label}") {
+                    nav.open(issue.code?.let { "code/$it" } ?: "issue/${issue.id}")
+                }
+            }
         }
 
         if (state.connected) {
             SectionTitle("Right now")
-            listOf(LivePid.COOLANT, LivePid.VOLTAGE).forEach { pid ->
-                state.readings[pid]?.let { value ->
-                    val explained = Explain.reading(pid, value, state.readings)
-                    InfoRow(explained.band.icon(), explained.band.tone(), "${pid.label} ${pid.format(value)} ${pid.unit}", explained.text)
-                }
-            }
+            Rows(listOf(LivePid.COOLANT, LivePid.VOLTAGE).filter { it in state.readings }) { ReadingRow(it, state.readings) }
         }
 
         val today = LocalDate.now()
         val due = reminders.filter { it.state(today, profile.odometerKm) != Reminder.State.LATER }
         if (due.isNotEmpty()) {
             SectionTitle("Coming up")
-            due.forEach { reminder -> ReminderRow(reminder, today, profile.odometerKm) { nav.open("reminders") } }
+            Rows(due) { ReminderItem(it, today, profile.odometerKm) { nav.open("reminders") } }
         }
+
+        if (state.scan != null && !(state.connected && health.issues.isNotEmpty())) AskClaude { send(state.scan) }
+        else if (state.scan != null) Muted("Ask Claude shares this scan, live readings, tyres and past codes with the Claude app. The last 6 characters of the VIN are left out.")
 
         if (state.connected && state.scan?.stored?.isNotEmpty() == true) ClearCodes(state) { app.hub.clearCodes() }
         if (state.connected) QuietButton("Disconnect") { app.hub.disconnect() }
     }
 }
 
+private fun stageWords(state: CarState, health: Health): Pair<String, String> = when {
+    state.link is Link.Connecting -> "Waking up your car" to "Keep the ignition on. The first time can take half a minute."
+    state.scanning -> "Checking every system" to "Reading what the car's computers have noticed."
+    state.scan == null && state.link is Link.Off -> "Hear what your car is telling you" to "Plug in your scanner and get the answer in plain words."
+    else -> health.verdict.headline to health.summary
+}
+
 @Composable
-private fun VerdictCard(health: Health, state: CarState, now: Long) {
-    val tone = health.verdict.tone()
-    Surface(Modifier.fillMaxWidth().animateContentSize(), shape = MaterialTheme.shapes.large, color = tone.soft, contentColor = tone.ink) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Glyph(health.verdict.icon(), size = 40.dp, tint = tone.strong)
-            Text(health.verdict.headline, style = MaterialTheme.typography.headlineLarge)
-            Text(health.summary, style = MaterialTheme.typography.bodyLarge)
-            state.scan?.let {
-                Text(if (it.demo) "Demo car, not your car" else "Last scan ${ago(it.at, now)}", style = MaterialTheme.typography.labelMedium)
-            }
-            if (state.scanning) LinearProgressIndicator(Modifier.fillMaxWidth(), color = tone.strong)
-        }
+private fun LinkState(link: Link) {
+    val (text, color) = when (link) {
+        is Link.On -> (if (link.demo) "Demo" else "Connected") to Verdict.CLEAR.glow()
+        is Link.Connecting -> "Connecting" to Stage.lamp
+        Link.Off -> "Not connected" to Stage.muted
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).background(color, CircleShape))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Stage.muted)
     }
 }
 
 @Composable
 fun AskClaude(onClick: () -> Unit) = Panel {
-    Text("Work out the fix with Claude", style = MaterialTheme.typography.titleMedium)
-    Muted("Sends this scan, live readings, tyres and past codes to the Claude app. The last 6 digits of the VIN are left out.")
-    MainButton("Send to Claude", onClick = onClick)
+    Text("Ask Claude about this scan", style = MaterialTheme.typography.titleLarge)
+    Muted("Shares this scan, live readings, tyres and past codes with the Claude app. The last 6 characters of the VIN are left out.")
+    MainButton("Ask Claude", onClick = onClick)
 }
 
 @Composable
@@ -165,20 +215,42 @@ fun IssueScreen(id: String, state: CarState, nav: Navigator) {
     }
 }
 
+private fun Severity.canDrive(): String = when (this) {
+    Severity.STOP -> "No. Stop as soon as it is safe."
+    Severity.SOON -> "Yes, gently. Get it checked soon."
+    Severity.PLAN -> "Yes. Plan a repair when it suits you."
+    Severity.UNKNOWN -> "Not certain. Ask before a long trip."
+}
+
 @Composable
 fun CodeScreen(code: String, scan: ScanRecord?, app: CarHealthApp, nav: Navigator) {
     val context = LocalContext.current
     val info = CodeLibrary.lookup(code)
     val profile by app.store.profile.collectAsStateWithLifecycle()
+    val tone = info.severity.tone()
     Page(info.title, nav::back) {
-        InfoRow(info.severity.icon(), info.severity.tone(), info.severity.label, info.action, "$code · ${info.area.label}")
+        Muted(listOfNotNull(code, info.area.label, scan?.let(HealthEngine::codeIssues)?.firstOrNull { it.code == code }?.certainty).joinToString(" · "))
+        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = tone.soft, contentColor = tone.ink) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(info.severity.icon(), tint = tone.strong)
+                    Text("Can I drive?", style = MaterialTheme.typography.labelLarge)
+                }
+                Text(info.severity.canDrive(), style = MaterialTheme.typography.headlineSmall)
+                Text(info.action, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         SectionTitle("What it means")
         Text(info.meaning, style = MaterialTheme.typography.bodyLarge)
-        scan?.let(HealthEngine::codeIssues)?.firstOrNull { it.code == code }?.certainty?.let { Muted("$it.") }
         scan?.freeze?.takeIf { it.code == code && it.readings.isNotEmpty() }?.let { frame ->
+            SectionTitle("When it happened")
             Panel {
-                Text("When it happened", style = MaterialTheme.typography.titleMedium)
-                frame.readings.forEach { (pid, value) -> Muted("${pid.label}: ${pid.format(value)} ${pid.unit}") }
+                frame.readings.forEach { (pid, value) ->
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Muted(pid.label)
+                        Text("${pid.format(value)} ${pid.unit}", style = Figure.copy(fontSize = 20.sp, lineHeight = 24.sp))
+                    }
+                }
             }
         }
         if (info.causes.isNotEmpty()) {
@@ -199,7 +271,12 @@ fun CodeScreen(code: String, scan: ScanRecord?, app: CarHealthApp, nav: Navigato
             Text("Ask for these tests", style = MaterialTheme.typography.titleMedium)
             Bullets(info.tests)
         }
-        info.avoid?.let { InfoRow(R.drawable.ic_warning, LocalTones.current.soon, "Do not pay for this yet", "$it.") }
+        info.avoid?.let {
+            Panel {
+                Text("Do not pay for this yet", style = MaterialTheme.typography.titleMedium, color = LocalTones.current.soon.strong)
+                Text("$it.", style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         QuietButton("Share this with a mechanic") {
             share(context, "$code: ${info.title}\n\nUsual causes: ${info.causes.joinToString().ifEmpty { "depends on the make" }}\n" +
                 "Tests to do first: ${info.tests.joinToString()}")
@@ -217,7 +294,9 @@ fun ScanScreen(at: Long?, app: CarHealthApp, nav: Navigator) {
         if (scan == null) return@Page Muted("This scan is no longer saved.")
         val health = HealthEngine.assess(scan)
         InfoRow(health.verdict.icon(), health.verdict.tone(), health.verdict.headline, dateTime(context, scan.at))
-        health.issues.forEach { issue -> IssueRow(issue) { nav.open("code/${issue.code}") } }
+        if (health.issues.isNotEmpty()) Rows(health.issues) { issue ->
+            LineItem(issue.severity.icon(), issue.severity.tone(), issue.title, issue.meaning, issue.severity.label) { nav.open("code/${issue.code}") }
+        }
         if (scan.readings.isNotEmpty()) Panel {
             Text("Readings at the time", style = MaterialTheme.typography.titleMedium)
             scan.readings.forEach { (pid, value) -> Muted("${pid.label}: ${pid.format(value)} ${pid.unit}") }
@@ -232,9 +311,9 @@ fun HistoryScreen(app: CarHealthApp, nav: Navigator) {
     val history by app.store.history.collectAsStateWithLifecycle()
     Page("Past scans", nav::back) {
         if (history.isEmpty()) Muted("Scans of your car appear here. Demo scans are not saved.")
-        history.forEach { scan ->
+        if (history.isNotEmpty()) Rows(history) { scan ->
             val verdict = HealthEngine.assess(scan).verdict
-            InfoRow(verdict.icon(), verdict.tone(), summary(scan, verdict), dateTime(context, scan.at),
+            LineItem(verdict.icon(), verdict.tone(), summary(scan, verdict), dateTime(context, scan.at),
                 if (scan.beforeClear) "Codes cleared after this" else null) { nav.open("scan/${scan.at}") }
         }
     }

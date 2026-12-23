@@ -50,7 +50,7 @@ fun ConnectScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     Page("Connect", nav::back) {
         Panel {
             Text("Before you start", style = MaterialTheme.typography.titleMedium)
-            Bullets(listOf(
+            Steps(listOf(
                 "Plug the scanner into the port under the dashboard, near the driver's knees.",
                 "Turn the ignition on. The engine can be running.",
                 "Close other scanner apps, because only one can connect at a time.",
@@ -71,9 +71,11 @@ fun ConnectScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
             !connector.isEnabled -> Muted("Bluetooth is off. Turn it on, then come back here.")
             devices.isEmpty() -> Muted("No paired devices. Pair the scanner in Bluetooth settings first. The PIN is usually 1234 or 0000.")
         }
-        devices.forEach { device ->
-            InfoRow(R.drawable.ic_scan, LocalTones.current.quiet, device.name, "Tap to connect") {
-                connect(Adapter.Bluetooth(device.name, device.address))
+        if (devices.isNotEmpty()) {
+            Rows(devices) { device ->
+                val likely = BluetoothConnector.looksLikeScanner(device.name)
+                LineItem(R.drawable.ic_plug, if (likely) LocalTones.current.good else LocalTones.current.quiet, device.name,
+                    if (likely) "Looks like a scanner. Tap to connect." else "Tap to connect") { connect(Adapter.Bluetooth(device.name, device.address)) }
             }
         }
         if (allowed) QuietButton("Open Bluetooth settings") { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }

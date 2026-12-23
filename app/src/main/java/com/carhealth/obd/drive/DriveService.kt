@@ -71,7 +71,7 @@ class DriveService : Service() {
         Link.Off -> null
         is Link.Connecting -> "Connecting to ${link.name}" to "Keep the ignition on"
         is Link.On -> state.health.verdict.headline to listOf(LivePid.COOLANT, LivePid.VOLTAGE)
-            .mapNotNull { pid -> state.readings[pid]?.let { "${pid.label} ${pid.format(it)} ${pid.unit}, ${Explain.reading(pid, it, state.readings).text.lowercase().removeSuffix(".")}" } }
+            .mapNotNull { pid -> state.readings[pid]?.let { "${pid.label} ${pid.format(it)} ${pid.unit}, ${Explain.reading(pid, it, state.readings).text.substringBefore('.').lowercase()}" } }
             .joinToString(" · ")
     }
 

@@ -31,7 +31,7 @@ import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w360dp-h1900dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w360dp-h1700dp-xhdpi")
 abstract class ScreensTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     protected val app get() = rule.activity.app
@@ -71,8 +71,7 @@ abstract class ScreensTest {
 class JourneyTest : ScreensTest() {
     @Test fun `first launch and connect page`() {
         shot("01-first-launch")
-        rule.onNodeWithText("Not checked", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithText("Check your car").assertExists()
+        rule.onNodeWithText("Hear what your car is telling you").assertExists()
         tap("Connect your scanner")
         shot("02-connect")
     }
@@ -120,13 +119,13 @@ class PagesTest : ScreensTest() {
         tab("Garage"); tap("Past scans"); shot("13-history")
     }
 
-    @Test @Config(qualifiers = "w360dp-h1900dp-night-xhdpi") fun `dark theme`() {
+    @Test @Config(qualifiers = "w360dp-h1700dp-night-xhdpi") fun `dark theme`() {
         connectDemo()
         shot("20-dark-health")
         tab("Live"); shot("21-dark-live")
     }
 
-    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi", fontScale = 1.6f) fun `large text`() {
+    @Test @Config(qualifiers = "w360dp-h1700dp-xhdpi", fontScale = 1.6f) fun `large text`() {
         connectDemo()
         shot("30-large-health")
         tab("Live"); shot("31-large-live")
@@ -142,5 +141,17 @@ class PagesTest : ScreensTest() {
         assertTrue(CarLines.gauges(state).any { it.title.startsWith("Coolant 90") })
         assertEquals("Low. Add air.", CarLines.tyres(state, app.store.profile.value.targets, System.currentTimeMillis())[2].detail)
         service.onDestroy()
+    }
+}
+
+/** What people see without scrolling, on an ordinary phone. */
+@Config(qualifiers = "w384dp-h832dp-xhdpi")
+class PhoneTest : ScreensTest() {
+    @Test fun `first screenful`() {
+        shot("p1-first")
+        connectDemo()
+        shot("p2-health")
+        tab("Live"); shot("p3-live")
+        tab("Tyres"); shot("p4-tyres")
     }
 }

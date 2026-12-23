@@ -12,6 +12,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,43 +45,94 @@ private val DarkTones = Tones(
 
 val LocalTones = staticCompositionLocalOf { LightTones }
 
+/**
+ * The dark stage the car stands on. It looks the same in light and dark themes, so its colours live here.
+ * [lamp] is the warm white of the headlights, and is also the colour of the main action.
+ */
+object Stage {
+    val top = Color(0xFF081318)
+    val floor = Color(0xFF14313B)
+    val text = Color(0xFFF2F6F6)
+    val muted = Color(0xFFA9BCC2)
+    val line = Color(0xFF2B4650)
+    val lamp = Color(0xFFF7E6BC)
+    val onLamp = Color(0xFF14272E)
+}
+
+/** The light that a verdict throws on the stage floor. */
+fun Verdict.glow(): Color = when (this) {
+    Verdict.STOP -> Color(0xFFFF5B4D)
+    Verdict.SOON, Verdict.INCOMPLETE -> Color(0xFFFFAB3D)
+    Verdict.PLAN -> Color(0xFF69ABFF)
+    Verdict.CLEAR -> Color(0xFF4CD08B)
+    Verdict.LOOK, Verdict.NOT_CHECKED -> Color(0xFF6E919C)
+}
+
+fun Severity.glow(): Color = when (this) {
+    Severity.STOP -> Verdict.STOP.glow()
+    Severity.SOON -> Verdict.SOON.glow()
+    Severity.PLAN -> Verdict.PLAN.glow()
+    Severity.UNKNOWN -> Color(0xFFB9CDD4)
+}
+
+fun Band.glow(): Color = when (this) {
+    Band.BAD -> Verdict.STOP.glow()
+    Band.WATCH -> Verdict.SOON.glow()
+    Band.NORMAL -> Verdict.CLEAR.glow()
+    Band.INFO -> Stage.muted
+}
+
 private val Light = lightColorScheme(
-    primary = Color(0xFF0F4C5C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFCFE6EC), onPrimaryContainer = Color(0xFF06303B),
-    secondaryContainer = Color(0xFFCFE6EC), onSecondaryContainer = Color(0xFF06303B),
-    background = Color(0xFFF1F5F5), onBackground = Color(0xFF152024),
-    surface = Color(0xFFF1F5F5), onSurface = Color(0xFF152024),
-    surfaceContainer = Color(0xFFE6EDEE), surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainerHigh = Color(0xFFE6EDEE), surfaceContainerHighest = Color(0xFFDDE6E7),
-    onSurfaceVariant = Color(0xFF4A595E), outline = Color(0xFF75868B), outlineVariant = Color(0xFFCAD5D7),
+    primary = Color(0xFF0E3B47), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD3E5EA), onPrimaryContainer = Color(0xFF062A34),
+    secondaryContainer = Color(0xFFD3E5EA), onSecondaryContainer = Color(0xFF062A34),
+    background = Color(0xFFEFF3F4), onBackground = Color(0xFF101C20),
+    surface = Color(0xFFEFF3F4), onSurface = Color(0xFF101C20),
+    surfaceContainer = Color(0xFFF8FAFA), surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainerHigh = Color(0xFFE4EBEC), surfaceContainerHighest = Color(0xFFDAE3E5),
+    onSurfaceVariant = Color(0xFF4B5B61), outline = Color(0xFF74868C), outlineVariant = Color(0xFFDCE4E6),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF8ED1E2), onPrimary = Color(0xFF00343F),
-    primaryContainer = Color(0xFF134653), onPrimaryContainer = Color(0xFFCDEBF3),
-    secondaryContainer = Color(0xFF134653), onSecondaryContainer = Color(0xFFCDEBF3),
-    background = Color(0xFF0D1518), onBackground = Color(0xFFE2EAEC),
-    surface = Color(0xFF0D1518), onSurface = Color(0xFFE2EAEC),
-    surfaceContainer = Color(0xFF172226), surfaceContainerLowest = Color(0xFF162024), surfaceContainerLow = Color(0xFF162024),
-    surfaceContainerHigh = Color(0xFF1E2A2F), surfaceContainerHighest = Color(0xFF273439),
-    onSurfaceVariant = Color(0xFFB3C1C6), outline = Color(0xFF82939A), outlineVariant = Color(0xFF36454B),
+    primary = Stage.lamp, onPrimary = Stage.onLamp,
+    primaryContainer = Color(0xFF23414B), onPrimaryContainer = Color(0xFFDCECF0),
+    secondaryContainer = Color(0xFF23414B), onSecondaryContainer = Color(0xFFDCECF0),
+    background = Color(0xFF0A1216), onBackground = Color(0xFFE6EDEE),
+    surface = Color(0xFF0A1216), onSurface = Color(0xFFE6EDEE),
+    surfaceContainer = Color(0xFF0F1A1F), surfaceContainerLowest = Color(0xFF131F25), surfaceContainerLow = Color(0xFF131F25),
+    surfaceContainerHigh = Color(0xFF1C2A31), surfaceContainerHighest = Color(0xFF25353D),
+    onSurfaceVariant = Color(0xFFABBBC1), outline = Color(0xFF7C8F96), outlineVariant = Color(0xFF24343B),
 )
 
-private val Type = Typography().run {
-    copy(
-        headlineLarge = TextStyle(fontSize = 32.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-        titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-        titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
-        bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-        labelLarge = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-        labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    )
-}
+/** Barlow takes its shapes from California's number plates and highway signs. */
+private val Barlow = FontFamily(
+    Font(R.font.barlow_400, FontWeight.Normal),
+    Font(R.font.barlow_500, FontWeight.Medium),
+    Font(R.font.barlow_600, FontWeight.SemiBold),
+    Font(R.font.barlow_700, FontWeight.Bold),
+)
+private val BarlowCondensed = FontFamily(Font(R.font.barlow_semi_condensed_600, FontWeight.SemiBold))
 
-/** Large figures that keep their width while they change. */
-val Figure = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+private fun style(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) =
+    TextStyle(fontFamily = Barlow, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
+
+private val Type = Typography(
+    headlineLarge = style(38, 41, FontWeight.SemiBold, -0.6),
+    headlineMedium = style(30, 34, FontWeight.SemiBold, -0.4),
+    headlineSmall = style(24, 29, FontWeight.SemiBold, -0.2),
+    titleLarge = style(21, 27, FontWeight.SemiBold),
+    titleMedium = style(18, 24, FontWeight.SemiBold),
+    titleSmall = style(16, 21, FontWeight.SemiBold),
+    bodyLarge = style(18, 26, FontWeight.Normal),
+    bodyMedium = style(16, 23, FontWeight.Normal),
+    bodySmall = style(14, 20, FontWeight.Normal),
+    labelLarge = style(17, 22, FontWeight.SemiBold),
+    labelMedium = style(14, 19, FontWeight.Medium),
+    labelSmall = style(13, 17, FontWeight.Medium),
+)
+
+/** Figures that keep their width while they change. */
+val Figure = TextStyle(fontFamily = BarlowCondensed, fontSize = 30.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
 
 @Composable
 fun CarHealthTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
@@ -87,7 +140,7 @@ fun CarHealthTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
         MaterialTheme(
             colorScheme = if (dark) Dark else Light,
             typography = Type,
-            shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)),
+            shapes = Shapes(medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp)),
             content = content,
         )
     }
