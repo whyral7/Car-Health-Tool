@@ -12,6 +12,7 @@ from PIL import Image
 src, main = sys.argv[1:3]
 BODIES = dict(hatchback='HATCHBACK', sedan='SEDAN', suv5='SUV5', suv7='SUV7')
 CROP = dict(hero=(.02, .08, .92, .97), top=(0, 0, 1, 1))
+SHADOW = dict(hero=.72, top=.34)     # soft enough for the light floor, still there on the dark one
 WHEELS = ('FRONT_LEFT', 'FRONT_RIGHT', 'REAR_LEFT', 'REAR_RIGHT')
 
 
@@ -22,7 +23,8 @@ def picture(source, view, target):
     h, w = a.shape[:2]
     y, x = np.mgrid[0:h, 0:w]
     fade = np.clip(np.minimum.reduce([x, y, w - 1 - x, h - 1 - y])/(w*.09), 0, 1); fade = fade*fade*(3 - 2*fade)
-    a[..., 3] = np.where(a[..., 3] > 250, a[..., 3], a[..., 3]*fade)    # the car itself never fades
+    shadow = (a[..., 3] < 250) & (a[..., :3].max(-1) < 40)     # the car itself never fades
+    a[..., 3] = np.where(shadow, a[..., 3]*fade*SHADOW[view], a[..., 3])
     Image.fromarray(a.astype(np.uint8)).save(target, quality=86, method=6)
 
 

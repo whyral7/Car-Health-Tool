@@ -1,142 +1,130 @@
-"""Renders the app's cars from CC0 models, repainted in one silver.
+"""Renders the app's cars from CC BY 4.0 models made by Sketchfab artists (credits in README.md).
 
     pip install bpy numpy
-    python cars.py <model.glb> <view: hero|top|side> <lamps: 0|1> <width px> <samples> <out.png> [paint: 1|0]
+    python cars.py <model.glb> <body: hatchback|sedan|suv5|suv7> <view: hero|top> <lamps: 0|1> <width px> <samples> <out.png>
 
-The models come from https://mint.gg/free-3d-models/<file name without .glb> and are in the public domain (CC0 1.0).
-They face +y after import. Here x points forward, y to the car's left and z up, in metres.
+The models are repainted in one paint, their makers' badges, number plates and stickers are left out, and each is mirrored
+for right-hand drive. Here x points forward, y to the car's left and z up, in metres.
 """
 import math
 import os
+import re
 import sys
 
-import bpy
+import bpy  # before bmesh, which comes with it
+import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
-# Length of each car in metres, the heights where its windows start and end, and boxes around its headlamps:
-# (x from, x to, |y| from, |y| to, z from, z to).
+# Every rule is (material, object, finish), both patterns; the first match wins. Finish None leaves the part out.
+# only: keep parts between these x, for a file with several cars. track: brings the wheels in under the arches.
+# weld: joins two overlapping halves of a panel at y = seam; each is moved by +/- shift and cut there. badge: a blank badge (x, y, z, size) over the hole where the maker's was.
 CARS = {
-    'lime-green-hatchback-car': dict(name='hatchback', length=3.95, window=.92, roof=1.42, lamps=[(1.53, 9, .45, 9, .675, .785)]),
-    'gold-sedan-car': dict(name='sedan', length=4.45, window=.92, roof=1.355, lamps=[(1.78, 9, .45, 9, .645, .755)]),
-    'blue-crossover-suv': dict(name='suv5', length=4.30, window=1.02, roof=1.565, lamps=[(1.68, 9, .45, 9, .87, .985)]),
-    'white-luxury-suv': dict(name='suv7', length=4.70, window=1.12, roof=1.68, lamps=[(1.92, 9, .55, 9, .975, 1.11)]),
+    'hatchback': dict(length=3.96, rules=[
+        ('^plate|^logo', '', None), ('', r'_(112|155|158|161)$', None),
+        ('^silver', '_121$', 'black'), ('^silver', '', 'rim'),
+        ('^red_l', '', 'red'), ('^szyby', r'_(175|294|297)$', 'lens'), ('^szyby', '', 'glass'),
+        ('^chrome', r'_(185|188|191|192|198)$', 'lamp'), ('^chrome', '_255$', 'trim'), ('^chrome', '', 'chrome'),
+        ('^material$', r'_(51|52|64|65|71|72|81|82)$', 'tyre'), ('^material$', r'_(128|134|275|278)$', 'paint'),
+        ('^material$', r'_(240|243|249|272)$', 'cabin'), ('^material_8|^whield|^yellow', '', 'cabin'),
+        ('^Material__65', r'_(259|263)$', 'paint'), ('^body', '_291$', 'black'), ('^body', '', 'paint'), ('', '', 'black')]),
+    'sedan': dict(length=4.45, weld=dict(left='^mmGroup5_', right='^mmGroup112_', seam=.0385, shift=.0065), badge=(2.150, -.004, .578, .092), rules=[
+        ('', r'^mmGroup(71|72)_', None), ('^wire_008008136_3', '', 'paint'), ('^wire_006134006', r'^mmGroup(110|173)_', 'lens'),
+        ('^wire_006134006', '', 'glass'), ('^wire_028089177_14', '', 'red'), ('^wire_008008136_2', r'^mmGroup(162|164)_', 'lamp'),
+        ('^wire_008008136_2', '', 'chrome'), ('^sentra', r'^mmGroup(82|83|84|89)_', 'chrome'), ('^sentra', '^mmGroup106_', 'cabin'), ('^sentra', '', 'rim'),
+        ('^wire_028089177_1', r'^mmGroup1[1-4]\d_', 'tyre'),
+        ('^wire_143224087', r'^mmGroup(73|98|99|10\d)_', 'cabin'), ('', '', 'black')]),
+    'suv5': dict(length=4.32, track=.92, rules=[
+        ('^MP_Logo|^dacia', '', None), ('', r'_(140|187)$', None), ('^Lack', '', 'paint'),
+        ('^Reifen', '', 'tyre'), ('^Eisen', r'_(197|198|199|200)$', 'rim'), ('^Chrome$', r'_(189|190|191)$', 'rim'),
+        ('^Hecklicht', '', 'red'), ('^Scheinwerfer|^Rifflglas', '', 'lens'), ('^LichtWeiss', '', 'lamp'), ('^Eisen', '_131$', 'lamp'),
+        ('^Glas', '_152$', 'lens'), ('^Glas', '', 'glass'), ('^Chrome_Licht|^Spiegel', '', 'chrome'), ('^Eisen', r'_(143|153)$', 'chrome'),
+        ('^Velvet|^Bodenstoff', '', 'cabin'), ('', '', 'black')]),
+    'suv7': dict(length=4.70, only=(-99, -4), rules=[
+        ('^X_MAN', '', None), ('', r'_MAN|020\.\d+_', None), ('^X_UCR_CARPAINT', '', 'paint'), ('^X_UCR_TIRES', 'WHEEL', 'tyre'), ('^X_UCR_TIRES', '', 'black'),
+        ('^X_UCR_CHROME', 'WHEEL', 'rim'), ('^X_UCR_CHROME', '', 'chrome'), ('^X_UCR_LIGHT', '', 'lamp'), ('^X_UCR_GLASS_RED', '', 'red'),
+        ('^X_UCR_GLASS', r'ZYX0_(033|2SBD\.014)', 'lens'), ('^X_UCR_GLASS', '', 'glass'), ('^X_UCR_LEATHER', '', 'cabin'), ('^X_UCR_WHITE', '', None), ('', '', 'black')]),
 }
-SILVER = (.50, .53, .56)
+#             colour             metal rough coat  clear  (clear: how much of what is behind shows through)
+FINISHES = {
+    'paint':  ((.25, .27, .29), .40, .32, 1.0, 0),
+    'glass':  ((.010, .012, .014), 0, .02, 0, 0),
+    'lens':   ((.75, .77, .80), 0, .03, 0, .82),
+    'red':    ((.30, .008, .008), 0, .10, 1.0, 0),
+    'lamp':   ((.78, .79, .80), 1.0, .20, 0, 0),
+    'chrome': ((.70, .71, .72), 1.0, .16, 0, 0),
+    'trim':   ((.45, .46, .47), 1.0, .28, 0, 0),
+    'rim':    ((.42, .43, .45), .85, .32, 0, 0),
+    'tyre':   ((.014, .014, .015), 0, .75, 0, 0),
+    'black':  ((.013, .013, .014), 0, .50, 0, 0),
+    'cabin':  ((.035, .035, .037), 0, .75, 0, 0),
+}
 
 
-def load(path, length):
+def finish(name, lamps):
+    colour, metal, rough, coat, clear = FINISHES[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    n = m.node_tree.nodes; s = n['Principled BSDF']
+    s.inputs['Base Color'].default_value = (*colour, 1); s.inputs['Metallic'].default_value = metal
+    s.inputs['Roughness'].default_value = rough; s.inputs['Coat Weight'].default_value = coat; s.inputs['Coat Roughness'].default_value = .03
+    if name == 'glass': s.inputs['Specular IOR Level'].default_value = .13     # tinted: a soft reflection
+    if name == 'lamp' and lamps:
+        s.inputs['Emission Color'].default_value = (1, .93, .80, 1); s.inputs['Emission Strength'].default_value = 0.7*lamps
+    if clear:
+        link = m.node_tree.links; mix = n.new('ShaderNodeMixShader'); see = n.new('ShaderNodeBsdfTransparent')
+        mix.inputs[0].default_value = clear
+        link.new(s.outputs[0], mix.inputs[1]); link.new(see.outputs[0], mix.inputs[2]); link.new(mix.outputs[0], n['Material Output'].inputs[0])
+    return m
+
+
+def points(o):
+    a = np.empty(len(o.data.vertices)*3, np.float32); o.data.vertices.foreach_get('co', a)
+    m = np.array(o.matrix_world); return a.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+
+
+def load(path, cfg, lamps):
+    """Imports a model, sorts its parts by finish, and puts it on the ground, facing +x."""
     bpy.ops.import_scene.gltf(filepath=path)
-    car = next(o for o in bpy.data.objects if o.type == 'MESH')
     bpy.context.view_layer.update()
-    m = car.matrix_world.copy()
-    p = np.array([(m @ v.co)[:] for v in car.data.vertices])
-    lo, hi = p.min(0), p.max(0)
-    mid = (lo + hi)/2
-    scale = length/(hi[1] - lo[1])
-    fix = Matrix.Scale(scale, 4) @ Matrix.Rotation(math.pi/2, 4, 'Z') @ Matrix.Translation((-mid[0], -mid[1], -lo[2]))
-    car.parent = None
-    car.matrix_world = fix @ m
+    made, parts = {}, []
+    for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
+        material = o.material_slots[0].material.name if o.material_slots and o.material_slots[0].material else ''
+        kind = next(k for m, n, k in cfg['rules'] if re.search(m, material) and re.search(n, re.sub(r'\.\d{3}$', '', o.name) if '_ZYX' not in o.name else o.name))
+        x = points(o)[:, 0].mean(); lo, hi = cfg.get('only', (-1e9, 1e9))
+        if kind is None or not lo < x < hi: bpy.data.objects.remove(o); continue
+        if kind not in made: made[kind] = finish(kind, lamps)
+        o.data.materials.clear(); o.data.materials.append(made[kind]); o['finish'] = kind; parts.append(o)
+    p = np.concatenate([points(o) for o in parts if o['finish'] in ('paint', 'tyre')])
+    lo, hi = p.min(0), p.max(0); mid = (lo + hi)/2; k = cfg['length']/(hi[0] - lo[0])
+    fix = Matrix.Diagonal((-k, k, k, 1)) @ Matrix.Translation((-mid[0], -mid[1], -lo[2]))     # turned to +x and mirrored in one step
+    where = {o: fix @ o.matrix_world for o in parts}
+    for o in parts: o.parent = None
+    for o, m in where.items():
+        wide = cfg.get('track', 1) if o['finish'] in ('tyre', 'rim') else 1
+        o.matrix_world = Matrix.Diagonal((1, wide, 1, 1)) @ m
+    for o in list(bpy.context.scene.objects):
+        if o.type != 'MESH': bpy.data.objects.remove(o)
+    if 'weld' in cfg:
+        w = cfg['weld']
+        halves = [next(o for o in parts if re.search(w[k], o.name)) for k in ('left', 'right')]; panel = halves[0]
+        for o, side in zip(halves, (1, -1)):
+            o.data.transform(Matrix.Translation((0, side*w['shift'], 0)) @ o.matrix_world); o.matrix_world = Matrix()
+            b = bmesh.new(); b.from_mesh(o.data)
+            bmesh.ops.delete(b, geom=[f for f in b.faces if (f.calc_center_median().y - w['seam'])*side < .0005], context='FACES')
+            b.to_mesh(o.data); b.free()
+        with bpy.context.temp_override(active_object=panel, object=panel, selected_editable_objects=halves, selected_objects=halves): bpy.ops.object.join()
+        parts = [o for o in parts if o not in halves[1:]]
+        for a in [a.name for a in panel.data.attributes if a.name in ('custom_normal', 'sharp_edge', 'sharp_face')]: panel.data.attributes.remove(panel.data.attributes[a])
+        b = bmesh.new(); b.from_mesh(panel.data); bmesh.ops.remove_doubles(b, verts=b.verts, dist=.003); bmesh.ops.recalc_face_normals(b, faces=b.faces)
+        for f in b.faces: f.smooth = True
+        for e in b.edges: e.smooth = not e.is_manifold or e.calc_face_angle() < math.radians(40)
+        b.to_mesh(panel.data); b.free()
+    if 'badge' in cfg:
+        x, y, z, size = cfg['badge']
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(x, y, z), scale=(size*.2, size, size*.72)); o = bpy.context.object
+        bpy.ops.object.shade_smooth(); o.data.materials.append(made['chrome']); o['finish'] = 'chrome'; parts.append(o)
     bpy.context.view_layer.update()
-    return car
-
-
-def paint_colour(car, pixels):
-    """The colour most common on the doors."""
-    h, w = pixels.shape[:2]
-    me, m = car.data, car.matrix_world
-    uv = me.uv_layers.active.data
-    top = max((m @ v.co).z for v in me.vertices)
-    found = []
-    for f in me.polygons:
-        c = m @ f.center; n = (m.to_3x3() @ f.normal).normalized()
-        if abs(n.y) > .8 and .36*top < c.z < .56*top and -.9 < c.x < .7:
-            u = sum((uv[i].uv for i in f.loop_indices), Vector((0, 0)))/len(f.loop_indices)
-            found.append(pixels[int(u.y % 1*h) % h, int(u.x % 1*w) % w, :3])
-    return np.median(np.array(found), 0)
-
-
-def repaint(car, window, roof, lamps, lamp_boxes, repainted=True):
-    mat = car.data.materials[0]
-    t = mat.node_tree; N, L = t.nodes, t.links
-    shader = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
-    base = shader.inputs['Base Color'].links[0].from_node
-    while base.type != 'TEX_IMAGE': base = next(i.links[0].from_node for i in base.inputs if i.links)
-    im = base.image; w, h = im.size
-    px = np.array(im.pixels[:], np.float32).reshape(h, w, 4)
-    ref = paint_colour(car, px)
-    rgb = px[..., :3]
-    light = rgb.mean(-1); ref_light = ref.mean()
-    chroma = rgb - light[..., None]; ref_chroma = ref - ref_light
-    strength = np.linalg.norm(ref_chroma)
-    if strength > .035:     # a coloured car: paint is whatever shares its hue
-        along = chroma @ (ref_chroma/strength)
-        across = np.linalg.norm(chroma - along[..., None]*(ref_chroma/strength), axis=-1)
-        paint = np.clip((along/np.maximum(light, .02)/(strength/ref_light) - .38)/.22, 0, 1)*np.clip(1.6 - across/np.maximum(along, .004)*2, 0, 1)
-    else:                   # white or silver: paint is light and neutral
-        paint = np.clip((light - ref_light*.62)/(ref_light*.14), 0, 1)*np.clip(2.0 - np.linalg.norm(chroma, axis=-1)/.05, 0, 1)
-    ratio = np.clip(light/ref_light, .35, 1.25)**.8
-    dark = np.clip((.60 - light)/.08, 0, 1)*(1 - paint)     # window glass, once limited to above the doors
-    print('PAINT', ref, 'share', paint.mean())
-    out = px.copy()
-    if repainted:
-        srgb = np.array(SILVER)**(1/2.2)
-        # Lamps and trim lose the tint of the old paint. Red and amber lamps keep their colour.
-        warm = np.clip((rgb[..., 0] - np.maximum(rgb[..., 1], rgb[..., 2]) - .10)/.08, 0, 1)
-        if strength > .035 and ref_chroma[0] > 0: warm = warm*np.clip((rgb[..., 0] - .45)/.1, 0, 1)
-        rgb = light[..., None] + chroma*(.12 + .88*warm[..., None])
-        out[..., :3] = rgb*(1 - paint[..., None]) + np.clip(srgb*ratio[..., None], 0, 1)*paint[..., None]
-    new = bpy.data.images.new('base', w, h); new.pixels.foreach_set(out.astype(np.float32).ravel()); new.pack(); base.image = new
-    mask = bpy.data.images.new('mask', w, h, is_data=True)
-    mask.pixels.foreach_set(np.stack([paint, dark, light, np.ones_like(light)], -1).astype(np.float32).ravel()); mask.pack()
-    tex = N.new('ShaderNodeTexImage'); tex.image = mask
-    if base.inputs['Vector'].links: L.new(base.inputs['Vector'].links[0].from_socket, tex.inputs['Vector'])
-    split = N.new('ShaderNodeSeparateColor'); L.new(tex.outputs[0], split.inputs[0])
-    where = N.new('ShaderNodeNewGeometry'); xyz = N.new('ShaderNodeSeparateXYZ'); L.new(where.outputs['Position'], xyz.inputs[0])
-
-    def op(kind, a, b=None, c=None):
-        n = N.new('ShaderNodeMath'); n.operation = kind
-        for i, v in enumerate((a, b, c)):
-            if v is None: continue
-            if isinstance(v, (int, float)): n.inputs[i].default_value = v
-            else: L.new(v, n.inputs[i])
-        return n.outputs[0]
-
-    def mix(name, factor, value):
-        """Blends a shader input from its present value to [value]."""
-        s = shader.inputs[name]
-        n = N.new('ShaderNodeMix'); n.data_type = 'FLOAT'
-        L.new(factor, n.inputs[0])
-        if s.links: L.new(s.links[0].from_socket, n.inputs[2])
-        else: n.inputs[2].default_value = s.default_value
-        n.inputs[3].default_value = value
-        L.new(n.outputs[0], s)
-
-    up = xyz.outputs["Z"]
-    glass = op('MULTIPLY', split.outputs[1], op('MULTIPLY', op('GREATER_THAN', up, window), op('LESS_THAN', up, roof)))
-    # The models have smudges on the roof, which are painted over.
-    smudge = op('MULTIPLY', split.outputs[1], op('GREATER_THAN', up, roof))
-    coated = op('MAXIMUM', split.outputs[0], smudge)
-    mix('Metallic', coated, .55); mix('Roughness', coated, .30); mix('Coat Weight', coated, 1.0)
-    shader.inputs['Coat Roughness'].default_value = .10
-    mix('Metallic', glass, 0); mix('Roughness', glass, .08); mix('Specular IOR Level', glass, .22)
-    dim = N.new('ShaderNodeMix'); dim.data_type = 'RGBA'
-    L.new(glass, dim.inputs[0]); L.new(base.outputs[0], dim.inputs[6]); dim.inputs[7].default_value = (.006, .010, .013, 1); 
-    clean = N.new('ShaderNodeMix'); clean.data_type = 'RGBA'
-    L.new(smudge, clean.inputs[0]); L.new(dim.outputs[2], clean.inputs[6]); clean.inputs[7].default_value = (*SILVER, 1); L.new(clean.outputs[2], shader.inputs['Base Color'])
-    for n in N:
-        if n.type == 'NORMAL_MAP': n.inputs['Strength'].default_value = .45
-    if lamps and lamp_boxes:
-        total = None; ay = op('ABSOLUTE', xyz.outputs['Y'])
-        for x0, x1, y0, y1, z0, z1 in lamp_boxes:
-            inside = 1.0
-            for v, lo, hi in ((xyz.outputs['X'], x0, x1), (ay, y0, y1), (xyz.outputs['Z'], z0, z1)):
-                inside = op('MULTIPLY', inside, op('MULTIPLY', op('GREATER_THAN', v, lo), op('LESS_THAN', v, hi)))
-            total = inside if total is None else op('MAXIMUM', total, inside)
-        bright = op('MULTIPLY', op('SUBTRACT', 1.15, split.outputs[0]), op('MULTIPLY', op('POWER', split.outputs[2], 2.2), 4.5*lamps))
-        shader.inputs['Emission Color'].default_value = (1, .90, .70, 1)
-        for l in list(shader.inputs['Emission Color'].links): L.remove(l)
-        L.new(op('MAXIMUM', 0.0, op('MULTIPLY', total, bright)), shader.inputs['Emission Strength'])
+    return parts
 
 
 def softbox(loc, size, power, target=(0, 0, .6), color=(1, 1, 1)):
@@ -146,71 +134,57 @@ def softbox(loc, size, power, target=(0, 0, .6), color=(1, 1, 1)):
     bpy.context.collection.objects.link(o)
 
 
-def places(sc, camera, car, length, height, lamp):
-    """Prints where each problem area and wheel lands in the picture, as fractions of its width and height."""
+def places(sc, camera, parts, length):
+    """Prints where each problem area, wheel and headlamp lands in the picture, as fractions of its width and height."""
     from bpy_extras.object_utils import world_to_camera_view
     deps = bpy.context.view_layer.depsgraph
-    v = np.array([(car.matrix_world @ p.co)[:] for p in car.data.vertices])
-    ground = v[v[:, 2] < .04]
-    front, rear = ground[ground[:, 0] > 0][:, 0].mean(), ground[ground[:, 0] < 0][:, 0].mean()
-    half = np.percentile(np.abs(v[v[:, 2] < .5*height][:, 1]), 99.5); end = length/2
+    tyres = np.concatenate([points(o) for o in parts if o['finish'] == 'tyre'])
+    front, rear = (np.ptp(t[:, 0])/2 + t[:, 0].min() for t in (tyres[tyres[:, 0] > 0], tyres[tyres[:, 0] < 0]))
+    height = max(points(o)[:, 2].max() for o in parts if o['finish'] == 'paint')
+    half = np.abs(tyres[:, 1]).max(); end = length/2
+    lamps = np.concatenate([points(o) for o in parts if o['finish'] == 'lamp']); lamps = lamps[(lamps[:, 0] > .6*end) & (lamps[:, 2] > .30*height)]
 
     def above(x, y): return sc.ray_cast(deps, Vector((x, y, 9)), Vector((0, 0, -1)))[1]
-    def beside(x, z): return sc.ray_cast(deps, Vector((x, 9, z)), Vector((0, -1, 0)))[1]
+    def beside(x, z):
+        while not (hit := sc.ray_cast(deps, Vector((x, 9, z)), Vector((0, -1, 0))))[0]: x *= .98     # past the end of the car: come in
+        return hit[1]
     at = dict(COOLING=above(.90*end, 0), ENGINE=above(.70*end, .24), FUEL_AIR=above(.66*end, -.30), ELECTRICAL=above(.56*end, -.52),
-              GEARBOX=above(.26*end, 0), BRAKES=beside(front, .34), BODY=above(-.10*end, .1), EXHAUST=beside(-.94*end, .52*height),
+              GEARBOX=above(.26*end, 0), BRAKES=beside(front, .34), BODY=above(-.10*end, .1), EXHAUST=beside(-.88*end, .50*height),
               FRONT_LEFT=Vector((front, half, .3)), FRONT_RIGHT=Vector((front, -half, .3)), REAR_LEFT=Vector((rear, half, .3)), REAR_RIGHT=Vector((rear, -half, .3)))
-    for name, side in (('LAMP_LEFT', 1), ('LAMP_RIGHT', -1)):
-        at[name] = sc.ray_cast(deps, Vector((9, side*(lamp[2] + .16), (lamp[4] + lamp[5])/2)), Vector((-1, 0, 0)))[1]
+    for name, side in (('LAMP_LEFT', lamps[lamps[:, 1] > 0]), ('LAMP_RIGHT', lamps[lamps[:, 1] < 0])): at[name] = Vector(((side.min(0) + side.max(0))/2).tolist())
     for name, p in at.items():
         q = world_to_camera_view(sc, camera, p); print(f'SPOT {name} {q.x:.3f} {1 - q.y:.3f}')
 
 
-def main(path, view, lamps, width, samples, out, repainted=1.):
-    name = os.path.basename(path)[:-4]
-    cfg = CARS.get(name, dict(length=4.4, window=.95, roof=9, lamps=[]))
+def main(path, body, view, lamps, width, samples, out):
+    cfg = CARS[body]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    car = load(path, cfg['length'])
-    repaint(car, cfg['window'], cfg['roof'], lamps, cfg['lamps'], repainted)
+    parts = load(path, cfg, lamps)
     cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
-    height = max((car.matrix_world @ v.co).z for v in car.data.vertices)
-    if view == 'hero':
-        target, eye, cam.lens, shape = Vector((.03, .02, .74)), Vector((9.0, 6.0, 2.5)), 88, (1.0, .62)
-    elif view == 'top':
-        target, eye, cam.lens, shape = Vector((0, 0, .5)), Vector((0, 0, 16)), 100, (.52, 1.0)
-    else:
-        target, eye, cam.lens, shape = Vector((0, 0, .8)), Vector((0, 14, 1.2)), 92, (1.0, .45)
-    if view != 'side':
-        k = cfg['length']/4.4; target, eye = target*k, eye*k
+    if view == 'hero': target, eye, cam.lens, shape = Vector((.03, .02, .74)), Vector((9.0, 6.0, 2.5)), 88, (1.0, .62)
+    else: target, eye, cam.lens, shape = Vector((0, 0, .5)), Vector((0, 0, 16)), 100, (.52, 1.0)
+    k = cfg['length']/4.4; target, eye = target*k, eye*k
     co.location = eye
     co.rotation_euler = (0, 0, -math.pi/2) if view == 'top' else (target - eye).to_track_quat('-Z', 'Y').to_euler()
     sc.render.resolution_x, sc.render.resolution_y = (width, round(width*shape[1]/shape[0]))
+    # A white studio: an even sky, one large light above, and a long one down each side for the lines on the doors.
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[0].default_value = (.10, .13, .15, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .5
-    softbox((-1.2, 0, 5.5), (4.0, 1.6), 380)
-    softbox((1, 6.5, 2.6), (7, 1.1), 360)
-    softbox((7.5, -2.5, 1.7), (2.4, 1.6), 260, color=(1, .97, .93))
-    if view != 'top': softbox((-6, -4, 3.2), (4, 1.4), 330, color=(.80, .92, 1))
+    w.node_tree.nodes['Background'].inputs[0].default_value = (.80, .82, .85, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .45
+    softbox((-.6, 0, 6.5), (6.5, 4.2), 520)
+    softbox((1.5, 7.0, 3.6), (8, 1.6), 330)
+    softbox((8.0, -3.0, 3.0), (3.4, 2.2), 260)
     bpy.ops.mesh.primitive_plane_add(size=30); floor = bpy.context.object; floor.is_shadow_catcher = True
-    f = bpy.data.materials.new('floor'); f.use_nodes = True; f.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.02, .03, .035, 1); floor.data.materials.append(f)
+    f = bpy.data.materials.new('floor'); f.use_nodes = True; f.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.45, .45, .46, 1); floor.data.materials.append(f)
     r = sc.render; r.engine = 'CYCLES'; r.film_transparent = True; r.filepath = out; r.image_settings.color_mode = 'RGBA'
-    sc.cycles.samples = samples; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6
+    sc.cycles.samples = samples; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 8; sc.cycles.transparent_max_bounces = 16
     if os.environ.get('THREADS'): r.threads_mode = 'FIXED'; r.threads = int(os.environ['THREADS'])
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
     bpy.context.view_layer.update()
-    print('HEIGHT', round(height, 2))
-    places(sc, co, car, cfg['length'], height, (cfg['lamps'] or [(0, 0, .4, 0, .6, .8)])[0])
-    # Where a point of the picture lies on the car, for setting up lamps and problem spots.
-    for pick in os.environ.get('PICK', '').split():
-        u, v = map(float, pick.split(','))
-        fr = [co.matrix_world @ c for c in cam.view_frame(scene=sc)]
-        at = fr[3] + (fr[0] - fr[3])*u + (fr[2] - fr[3])*v
-        hit = sc.ray_cast(bpy.context.view_layer.depsgraph, eye, (at - eye).normalized())
-        print('PICK', pick, [round(c, 2) for c in hit[1]] if hit[0] else None)
+    places(sc, co, parts, cfg['length'])
     if samples: bpy.ops.render.render(write_still=True)
 
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    main(a[0], a[1], float(a[2]), int(a[3]), int(a[4]), a[5], *(float(x) for x in a[6:]))
+    main(a[0], a[1], a[2], float(a[3]), int(a[4]), int(a[5]), a[6])

@@ -112,6 +112,7 @@ class PagesTest : ScreensTest() {
         rule.onNodeWithText("Due at odometer, km").performTextInput("45000")
         tap("Save")
         assertEquals(45_000, app.store.reminders.value.single().dueKm)
+        tab("Garage"); tap("Credits"); shot("15-credits")
         tab("Garage"); tap("Your car"); tap("7-seater SUV"); shot("11-car")
         rule.onNodeWithText("Make, model and year").performTextInput("Tata Punch")
         tap("Save")

@@ -82,7 +82,7 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
         felt = state.scan?.at
     }
 
-    StagePage(if (busy) Stage.muted else health.verdict.glow(), stage = {
+    StagePage(stage = {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f)) {
                 Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Change your car") { nav.open("car") }.heightIn(min = 48.dp),
@@ -97,7 +97,10 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
             transitionSpec = { fadeIn(tween(420, 120)) togetherWith fadeOut(tween(160)) }, label = "verdict") { (headline, detail) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(headline, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                Text(detail, style = MaterialTheme.typography.bodyLarge, color = Stage.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!busy && state.scan != null) Glyph(health.verdict.icon(), size = 24.dp, tint = health.verdict.tone().strong)
+                    Text(detail, style = MaterialTheme.typography.bodyLarge, color = Stage.muted)
+                }
             }
         }
         CarHero(profile.body, if (busy) emptyList() else health.issues, state.connected, busy)
@@ -110,16 +113,16 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
         when {
             link is Link.Off -> {
                 val known = app.store.lastAdapter != null
-                LampButton(if (known) "Connect" else "Connect your scanner") { if (known) app.hub.connectLast() else nav.open("connect") }
+                MainButton(if (known) "Connect" else "Connect your scanner") { if (known) app.hub.connectLast() else nav.open("connect") }
                 if (known) StageLink("Use a different scanner") { nav.open("connect") }
                 else StageLink("Look around with a demo car") { app.hub.connect(Adapter.Demo) }
             }
             link is Link.Connecting -> StageLink("Cancel") { app.hub.disconnect() }
             scan != null && health.issues.isNotEmpty() -> {
-                LampButton("Ask Claude how to fix it", !state.scanning) { send(scan) }
+                MainButton("Ask Claude how to fix it", enabled = !state.scanning) { send(scan) }
                 StageLink("Scan again", !state.scanning) { app.hub.scanNow() }
             }
-            else -> LampButton("Scan again", !state.scanning) { app.hub.scanNow() }
+            else -> MainButton("Scan again", enabled = !state.scanning) { app.hub.scanNow() }
         }
         val note = when {
             scan == null -> null
@@ -176,12 +179,12 @@ private fun stageWords(state: CarState, health: Health): Pair<String, String> = 
 @Composable
 private fun LinkState(link: Link) {
     val (text, color) = when (link) {
-        is Link.On -> (if (link.demo) "Demo" else "Connected") to Verdict.CLEAR.glow()
-        is Link.Connecting -> "Connecting" to Stage.lamp
+        is Link.On -> (if (link.demo) "Demo" else "Connected") to LocalTones.current.good.strong
+        is Link.Connecting -> "Connecting" to Stage.text
         Link.Off -> "Not connected" to Stage.muted
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(9.dp).background(color, CircleShape))
+        Box(Modifier.size(8.dp).background(color, CircleShape))
         Text(text, style = MaterialTheme.typography.labelMedium, color = Stage.muted)
     }
 }

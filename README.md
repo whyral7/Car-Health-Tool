@@ -54,6 +54,13 @@ The four cars are 3D models rendered in one silver. `art/cars.py` renders them w
 
 ## Credits
 
-Typeface: [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License (`app/src/main/assets/licenses`).
+Typeface: [Instrument Sans](https://github.com/Instrument/instrument-sans) by Rodrigo Fuenzalida and Jordan Egstad, SIL Open Font License (`app/src/main/assets/licenses`).
 
-Cars: [hatchback](https://mint.gg/free-3d-models/lime-green-hatchback-car), [sedan](https://mint.gg/free-3d-models/gold-sedan-car), [5-seater SUV](https://mint.gg/free-3d-models/blue-crossover-suv) and [7-seater SUV](https://mint.gg/free-3d-models/white-luxury-suv) by Mint, CC0 1.0.
+Cars, from Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+- Hatchback: ["Skoda Fabia"](https://sketchfab.com/3d-models/skoda-fabia-6d5c9e83f6434a8ba20ef04ac4597b67) by straton.geo
+- Sedan: ["Nissan Sentra B17"](https://sketchfab.com/3d-models/nissan-sentra-b17-4e261bd2d93a438ebdabf8cc6b41cf58) by Davidson
+- 5-seater SUV: ["Duster"](https://sketchfab.com/3d-models/duster-b9b2f8e358654590b69bd2f95750c3b0) by Toady
+- 7-seater SUV: ["Generic SUV Snow covered wrecked"](https://sketchfab.com/3d-models/generic-suv-snow-covered-wrecked-80fa8ee8cb34490390bccd54659d90b3) by 1d_inc
+
+They are changed: repainted, mirrored and shown without the makers' badges, number plates or stickers (`art/cars.py`). The app lists them under Garage, Credits. The car makers have no part in this app.

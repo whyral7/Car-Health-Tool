@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -57,9 +61,6 @@ private val TABS = listOf(
     Triple("garage", "Garage", R.drawable.ic_garage),
 )
 
-/** Pages that open on the dark stage. */
-private val STAGE_ROUTES = setOf("health", "live", "tyres")
-
 @Composable
 fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
     var stack by rememberSaveable { mutableStateOf(listOf(start)) }
@@ -76,14 +77,11 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
         }
     }
 
-    val route = stack.last()
     val pages = rememberSaveableStateHolder()
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
-    val onStage = route in STAGE_ROUTES
     SideEffect {
-        // The stage is dark in both themes, so the clock and battery icons must stay light on it.
-        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark && !onStage }
+        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark }
     }
 
     Scaffold(
@@ -91,9 +89,17 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
         contentWindowInsets = WindowInsets.navigationBars,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                TABS.forEach { (tab, label, icon) ->
-                    NavigationBarItem(stack.first() == tab, { nav.tab(tab) }, { Glyph(icon) }, label = { Text(label, style = MaterialTheme.typography.labelMedium) })
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+                    val colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedIconColor = MaterialTheme.colorScheme.outline, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        indicatorColor = Color.Transparent,
+                    )
+                    TABS.forEach { (tab, label, icon) ->
+                        NavigationBarItem(stack.first() == tab, { nav.tab(tab) }, { Glyph(icon) }, label = { Text(label, style = MaterialTheme.typography.labelMedium) }, colors = colors)
+                    }
                 }
             }
         },
@@ -130,6 +136,7 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
                     "scan" -> ScanScreen(argument.toLongOrNull(), app, nav)
                     "reminders" -> RemindersScreen(app, nav)
                     "car" -> CarScreen(app, nav)
+                    "credits" -> CreditsScreen(nav)
                     "auto" -> AndroidAutoScreen(nav)
                 }
             }

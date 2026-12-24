@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.carhealth.obd.health.Band
 import com.carhealth.obd.health.TyreCheck
-import com.carhealth.obd.health.Verdict
 import com.carhealth.obd.health.Wheel
 import com.carhealth.obd.tpms.TyreScanner
 
@@ -51,14 +50,14 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
     }
 
     val worst = state.tyres.filterValues { it.isFresh(now) }.map { (wheel, tyre) -> TyreCheck.explain(tyre, profile.targets.of(wheel)).band }
-    val (headline, glow) = when {
-        worst.isEmpty() -> (if (sensors.isEmpty()) "Feel every tyre" else "Waiting for your tyres") to Verdict.NOT_CHECKED.glow()
-        Band.BAD in worst -> "Stop and check a tyre" to Band.BAD.glow()
-        Band.WATCH in worst -> "A tyre needs a look" to Band.WATCH.glow()
-        Band.INFO in worst -> "Your tyres, right now" to Verdict.NOT_CHECKED.glow()
-        else -> "Your tyres look good" to Band.NORMAL.glow()
+    val headline = when {
+        worst.isEmpty() -> if (sensors.isEmpty()) "Feel every tyre" else "Waiting for your tyres"
+        Band.BAD in worst -> "Stop and check a tyre"
+        Band.WATCH in worst -> "A tyre needs a look"
+        Band.INFO in worst -> "Your tyres, right now"
+        else -> "Your tyres look good"
     }
-    StagePage(glow, stage = {
+    StagePage(stage = {
         Text(headline, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         val seen = state.tyres.values.maxOfOrNull { it.at }
         Text(when {

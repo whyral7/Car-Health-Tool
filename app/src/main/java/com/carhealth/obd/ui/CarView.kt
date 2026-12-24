@@ -56,13 +56,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The car on the stage, seen from the front. Headlights come on when connected, a band of light sweeps the
- * car while it is scanned, and each problem glows where it is.
+ * The car in the studio, seen from the front. Headlights come on when connected, a band of light sweeps the
+ * car while it is scanned, and a dot marks each problem where it is.
  */
 @Composable
 fun CarHero(body: Body, issues: List<Issue>, lightsOn: Boolean, sweeping: Boolean) {
     val spots = issues.filter { it.area != Area.TYRES }.groupBy { it.area }
-        .mapValues { (_, list) -> list.minBy { it.severity.ordinal }.severity.glow() }
+        .mapValues { (_, list) -> list.minBy { it.severity.ordinal }.severity.tone().strong }
     val picture = CAR_PICTURES.getValue(body)
     val dark = ImageBitmap.imageResource(picture.hero)
     val lit = ImageBitmap.imageResource(picture.heroLit)
@@ -74,23 +74,16 @@ fun CarHero(body: Body, issues: List<Issue>, lightsOn: Boolean, sweeping: Boolea
         // The picture runs to the edges of the screen, past the page's margins.
         Canvas(Modifier.requiredWidth(maxWidth + 40.dp).aspectRatio(dark.width / dark.height.toFloat()).clearAndSetSemantics {}) {
             drawCar(dark, lit, lights) {
-                spots.forEach { (area, color) -> picture.spots[area]?.let { glow(color, it.on(size), size.width * GLOW.getValue(area)) } }
                 if (sweep != null) {
                     val x = size.width * (sweep * 1.1f - 0.05f)
                     val half = size.width * 0.13f
-                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Stage.lamp.copy(alpha = 0.5f), Color.Transparent), x - half, x + half), blendMode = BlendMode.SrcAtop)
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent), x - half, x + half), blendMode = BlendMode.SrcAtop)
                 }
-            }
-            if (lights > 0f) picture.lamps.forEachIndexed { index, at ->
-                // The far lamp is mostly hidden, so it shines less.
-                val strength = if (index == 0) 1f else 0.7f
-                val radius = size.width * 0.15f * strength
-                drawCircle(Brush.radialGradient(listOf(Stage.lamp.copy(alpha = 0.75f * lights * strength), Stage.lamp.copy(alpha = 0.16f * lights), Color.Transparent), at.on(size), radius), radius, at.on(size))
             }
             spots.forEach { (area, color) ->
                 val at = picture.spots[area]?.on(size) ?: return@forEach
-                drawCircle(Color.White, 7.dp.toPx(), at)
-                drawCircle(color, 5.dp.toPx(), at)
+                drawCircle(Color.White, 8.dp.toPx(), at)
+                drawCircle(color, 5.5.dp.toPx(), at)
             }
         }
     }
@@ -113,7 +106,7 @@ fun TyreStrip(tyres: Map<Wheel, TyreReading>, targets: TyreTargets, now: Long) {
                     !fresh -> "Old"
                     check.band == Band.INFO -> "psi"
                     else -> check.text.substringBefore('.')
-                }, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = if (fresh && check != null) check.band.glow() else Stage.muted)
+                }, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = if (fresh && check != null) check.band.tone().strong else Stage.muted)
             }
         }
     }
@@ -126,7 +119,7 @@ fun CarFromAbove(
     height: Dp = 360.dp, onWheel: ((Wheel) -> Unit)? = null,
 ) {
     val wheelColors = Wheel.entries.associateWith { w ->
-        tyres[w]?.takeIf { it.isFresh(now) }?.let { TyreCheck.explain(it, targets.of(w)).band.glow() }
+        tyres[w]?.takeIf { it.isFresh(now) }?.let { TyreCheck.explain(it, targets.of(w)).band.tone().strong }
     }
     val picture = CAR_PICTURES.getValue(body)
     val car = ImageBitmap.imageResource(picture.top)
@@ -135,9 +128,6 @@ fun CarFromAbove(
     Row(Modifier.fillMaxWidth().height(tall), Arrangement.Center, Alignment.CenterVertically) {
         WheelLabels(listOf(Wheel.FRONT_LEFT, Wheel.REAR_LEFT), tyres, targets, now, TextAlign.End, true, onWheel, Modifier.weight(1f))
         Canvas(Modifier.height(height).aspectRatio(car.width / car.height.toFloat()).clearAndSetSemantics {}) {
-            wheelColors.forEach { (wheel, color) ->
-                if (color != null && color != Band.NORMAL.glow()) glow(color, picture.wheels.getValue(wheel).on(size), size.width * 0.24f, BlendMode.SrcOver)
-            }
             drawImage(car, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.High)
             wheelColors.forEach { (wheel, color) ->
                 val at = picture.wheels.getValue(wheel).on(size)
@@ -161,9 +151,6 @@ private fun DrawScope.drawCar(dark: ImageBitmap, lit: ImageBitmap, lights: Float
     drawIntoCanvas { it.restore() }
 }
 
-private fun DrawScope.glow(color: Color, at: Offset, radius: Float, mode: BlendMode = BlendMode.SrcAtop) =
-    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.5f), Color.Transparent), at, radius), radius, at, blendMode = mode)
-
 private fun Offset.on(size: Size) = Offset(x * size.width, y * size.height)
 
 @Composable
@@ -186,15 +173,9 @@ private fun WheelLabels(
                     val check = TyreCheck.explain(tyre, targets.of(wheel))
                     Text(String.format(Locale.ROOT, "%.0f psi", tyre.psi), Modifier.fillMaxWidth(), textAlign = align, style = Figure)
                     Text(if (!fresh) "Old reading" else if (check.band == Band.INFO) "" else check.text.substringBefore('.'), Modifier.fillMaxWidth(), textAlign = align,
-                        style = MaterialTheme.typography.labelMedium, color = if (fresh) check.band.glow() else Stage.muted)
+                        style = MaterialTheme.typography.labelMedium, color = if (fresh) check.band.tone().strong else Stage.muted)
                 }
             }
         }
     }
 }
-
-/** How far each problem's glow reaches, as a share of the picture's width. */
-private val GLOW = mapOf(
-    Area.COOLING to 0.09f, Area.ENGINE to 0.11f, Area.FUEL_AIR to 0.09f, Area.ELECTRICAL to 0.08f,
-    Area.GEARBOX to 0.10f, Area.BRAKES to 0.08f, Area.BODY to 0.14f, Area.EXHAUST to 0.08f,
-)

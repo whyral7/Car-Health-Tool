@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import com.carhealth.obd.data.Body
@@ -76,8 +77,32 @@ fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
             Entry("codes", R.drawable.ic_search, "Look up a fault code", "Works without a scanner or internet"),
             Entry("connect", R.drawable.ic_plug, "Scanner", "Connect or change your scanner"),
             Entry("auto", R.drawable.ic_live, "Android Auto", "How to show this on your car's screen"),
+            Entry("credits", R.drawable.ic_info, "Credits", "Who made the cars and the typeface"),
         )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
         Muted("Everything stays on this phone unless you share it. The app reads what the car's computers report and does not replace a mechanic's inspection.")
+    }
+}
+
+private val CARS_BY = listOf(
+    Entry("https://sketchfab.com/3d-models/skoda-fabia-6d5c9e83f6434a8ba20ef04ac4597b67", R.drawable.ic_garage, "Hatchback", "\"Skoda Fabia\" by straton.geo"),
+    Entry("https://sketchfab.com/3d-models/nissan-sentra-b17-4e261bd2d93a438ebdabf8cc6b41cf58", R.drawable.ic_garage, "Sedan", "\"Nissan Sentra B17\" by Davidson"),
+    Entry("https://sketchfab.com/3d-models/duster-b9b2f8e358654590b69bd2f95750c3b0", R.drawable.ic_garage, "5-seater SUV", "\"Duster\" by Toady"),
+    Entry("https://sketchfab.com/3d-models/generic-suv-snow-covered-wrecked-80fa8ee8cb34490390bccd54659d90b3", R.drawable.ic_garage, "7-seater SUV", "\"Generic SUV Snow covered wrecked\" by 1d_inc"),
+)
+
+/** The car models are CC BY 4.0, which asks for the maker, the licence and the changes to be named. */
+@Composable
+fun CreditsScreen(nav: Navigator) {
+    val uris = LocalUriHandler.current
+    fun open(link: String) { runCatching { uris.openUri(link) } }     // a phone without a browser stays on this page
+    val quiet = LocalTones.current.quiet
+    Page("Credits", nav::back) {
+        Muted("The cars are 3D models by artists on Sketchfab. They are repainted and mirrored here, without the makers' badges or number plates. The car makers have no part in this app.")
+        Rows(CARS_BY) { LineItem(it.icon, quiet, it.title, it.detail) { open(it.route) } }
+        Rows(listOf(
+            Entry("https://creativecommons.org/licenses/by/4.0/", R.drawable.ic_info, "Licence of the car models", "Creative Commons Attribution 4.0"),
+            Entry("https://github.com/Instrument/instrument-sans", R.drawable.ic_info, "Typeface", "Instrument Sans by Rodrigo Fuenzalida and Jordan Egstad, SIL Open Font License"),
+        )) { LineItem(it.icon, quiet, it.title, it.detail) { open(it.route) } }
     }
 }
 
@@ -180,12 +205,12 @@ private fun BodyPicker(selected: Body, onPick: (Body) -> Unit) = Column(Modifier
                 val on = body == selected
                 Surface(
                     Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.RadioButton) { onPick(body) }, MaterialTheme.shapes.medium,
-                    color = Stage.floor, contentColor = Stage.text, border = if (on) BorderStroke(3.dp, Stage.lamp) else null,
+                    color = Stage.floor, contentColor = Stage.text, border = if (on) BorderStroke(2.dp, Stage.text) else null,
                 ) {
                     Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(painterResource(CAR_PICTURES.getValue(body).let { if (on) it.heroLit else it.hero }), null, Modifier.fillMaxWidth())
                         Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            if (on) Glyph(R.drawable.ic_check, size = 18.dp, tint = Stage.lamp)
+                            if (on) Glyph(R.drawable.ic_check, size = 18.dp, tint = Stage.text)
                             Text(body.label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
                         }
                     }
