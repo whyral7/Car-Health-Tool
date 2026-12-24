@@ -92,8 +92,11 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
                 Text(detail, style = MaterialTheme.typography.bodyLarge, color = Stage.muted)
             }
         }
-        Spacer(Modifier.height(20.dp))
-        CarView(if (busy) emptyList() else health.issues, state.tyres, profile.targets, now, state.connected, busy)
+        CarHero(if (busy) emptyList() else health.issues, state.connected, busy)
+        if (state.tyres.isNotEmpty()) {
+            TyreStrip(state.tyres, profile.targets, now)
+            Spacer(Modifier.height(8.dp))
+        }
         Spacer(Modifier.height(12.dp))
         val scan = state.scan
         when {

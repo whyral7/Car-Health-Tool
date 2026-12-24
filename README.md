@@ -50,6 +50,8 @@ A signed release needs `CAR_HEALTH_KEYSTORE` (path) and `CAR_HEALTH_KEYSTORE_PAS
 | `auto` | Android Auto, media and template versions |
 | `ui` | Compose screens |
 
+The car is an original model. `art/sedan.py` builds and renders it with Blender, and `art/pack.py` prepares the pictures for the app.
+
 ## Credits
 
 Typeface: [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License (`app/src/main/assets/licenses`).
