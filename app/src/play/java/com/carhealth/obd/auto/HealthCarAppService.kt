@@ -8,6 +8,7 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
@@ -66,7 +67,7 @@ internal class LinesScreen(context: CarContext, private val title: String, priva
             val view = CarLines.view(line, hub.state.value, profile.body, profile.targets, System.currentTimeMillis())
             row.setImage(CarIcon.Builder(IconCompat.createWithBitmap(CarArt.tile(carContext, view))).build(), Row.IMAGE_TYPE_LARGE)
         } else {
-            row.setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, line.mark.icon)).setTint(line.mark.carColor).build(), Row.IMAGE_TYPE_ICON)
+            row.setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, line.mark.icon)).setTint(line.mark.carColor()).build(), Row.IMAGE_TYPE_ICON)
         }
         return row.build()
     }
@@ -86,4 +87,12 @@ internal class LinesScreen(context: CarContext, private val title: String, priva
             .apply { button?.let { setActionStrip(ActionStrip.Builder().addAction(it).build()) } }
             .build()
     }
+}
+
+private fun Mark.carColor(): CarColor = when (this) {
+    Mark.STOP -> CarColor.RED
+    Mark.SOON -> CarColor.YELLOW
+    Mark.PLAN -> CarColor.BLUE
+    Mark.GOOD -> CarColor.GREEN
+    Mark.QUIET, Mark.OFF -> CarColor.DEFAULT
 }

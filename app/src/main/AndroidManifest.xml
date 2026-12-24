@@ -64,22 +64,12 @@
             </intent-filter>
         </service>
 
-        <!-- Android Auto, template style. Google shows this only for installs from the Play Store. -->
-        <service
-            android:name=".auto.HealthCarAppService"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.IOT" />
-            </intent-filter>
-        </service>
-
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- The small one-colour icon that Android Auto asks of media apps. -->
         <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_scan" />
     </application>
 </manifest>

@@ -1,12 +1,10 @@
 package com.carhealth.obd
 
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
-import androidx.car.app.model.ListTemplate
-import androidx.car.app.model.Row
-import androidx.car.app.testing.TestCarContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -16,7 +14,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.carhealth.obd.auto.CarArt
 import com.carhealth.obd.auto.CarLines
-import com.carhealth.obd.auto.LinesScreen
 import com.carhealth.obd.auto.Mark
 import com.carhealth.obd.auto.SpokenHealthService
 import com.carhealth.obd.codes.Area
@@ -27,6 +24,7 @@ import com.carhealth.obd.health.Verdict
 import com.carhealth.obd.health.Wheel
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.time.Duration
 import java.time.LocalDate
@@ -171,6 +170,19 @@ class PagesTest : ScreensTest() {
         service.onDestroy()
     }
 
+    /** Android Auto hides a hand-installed app that also claims to be a template app. */
+    @Test fun `the hand installed app is a media app only`() {
+        assumeTrue(BuildConfig.FLAVOR == "direct")
+        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SERVICES or PackageManager.GET_META_DATA)
+        assertTrue(info.services!!.none { "CarApp" in it.name })
+        assertFalse(info.applicationInfo!!.metaData.containsKey("androidx.car.app.minCarApiLevel"))
+        val uses = buildList {
+            val xml = app.resources.getXml(R.xml.automotive_app_desc)
+            while (xml.next() != XmlPullParser.END_DOCUMENT) if (xml.eventType == XmlPullParser.START_TAG && xml.name == "uses") add(xml.getAttributeValue(null, "name"))
+        }
+        assertEquals(listOf("media"), uses)
+    }
+
     /** Writes the Android Auto pictures to app/build/screens as well. */
     @Test fun `android auto pictures`() {
         connectDemo()
@@ -188,16 +200,6 @@ class PagesTest : ScreensTest() {
         views.forEach { (name, view) ->
             for ((kind, picture) in listOf("cover" to CarArt.cover(app, view), "tile" to CarArt.tile(app, view)))
                 File(folder, "auto-$kind-$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-
-    @Test fun `android auto screen from the play store`() {
-        connectDemo()
-        val context = TestCarContext.createCarContext(app)
-        for (root in listOf(true, false)) {
-            val list = (LinesScreen(context, "Car Health", root).onGetTemplate() as ListTemplate).singleList!!.items.map { it as Row }
-            assertTrue(list.size in 2..6)
-            assertTrue("every row has a picture", list.all { it.image != null })
         }
     }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Media only: Android Auto's "Unknown sources" setting does not cover template apps. The play build adds that. -->
 <automotiveApp>
     <uses name="media" />
-    <uses name="template" />
 </automotiveApp>
