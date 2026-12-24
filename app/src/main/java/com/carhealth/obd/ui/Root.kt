@@ -28,6 +28,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -42,15 +43,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carhealth.obd.CarHealthApp
 import com.carhealth.obd.R
 import kotlinx.coroutines.delay
 
 /** Where the user is: a path such as "health" or "code/P0301", newest last. */
-class Navigator(private val get: () -> List<String>, private val set: (List<String>) -> Unit) {
+class Navigator(private val get: () -> List<String>, private val set: (List<String>) -> Unit, private val forget: (List<String>) -> Unit = {}) {
     fun open(route: String) = set(get() + route)
-    fun back() = set(get().dropLast(1))
+    /** Leaves the page for good, so opening it again starts it afresh. */
+    fun back() { val left = get(); set(left.dropLast(1)); forget(left) }
     fun tab(route: String) = set(listOf(route))
 }
 
@@ -64,7 +69,8 @@ private val TABS = listOf(
 @Composable
 fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
     var stack by rememberSaveable { mutableStateOf(listOf(start)) }
-    val nav = remember { Navigator({ stack }, { stack = it }) }
+    val pages = rememberSaveableStateHolder()
+    val nav = remember(pages) { Navigator({ stack }, { stack = it }, { pages.removeState(it.joinToString(">")) }) }
     val state by app.hub.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
@@ -77,12 +83,13 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
         }
     }
 
-    val pages = rememberSaveableStateHolder()
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
     SideEffect {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark }
     }
+
+    if (state.unplaced != null) WhichCar(app)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -135,13 +142,32 @@ fun CarHealthRoot(app: CarHealthApp, start: String = "health") {
                     "history" -> HistoryScreen(app, nav)
                     "scan" -> ScanScreen(argument.toLongOrNull(), app, nav)
                     "reminders" -> RemindersScreen(app, nav)
-                    "car" -> CarScreen(app, nav)
+                    "car" -> CarScreen(argument.toIntOrNull(), app, state, nav)
+                    "cars" -> CarsScreen(app, state, nav)
                     "credits" -> CreditsScreen(nav)
                     "auto" -> AndroidAutoScreen(nav)
                 }
             }
         }
     }
+}
+
+/** Asks which car the scanner is in. It cannot be waved away, because the scan has to go somewhere. */
+@Composable
+private fun WhichCar(app: CarHealthApp) {
+    val cars by app.store.cars.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Which car is this?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Muted("The scanner is in a different car from the one shown. Your answer keeps each car's scans apart, and you are asked only once per car.")
+                cars.filter { it.vin == null }.forEach { car -> QuietButton(car.label) { app.hub.placeIn(car.id) } }
+                QuietButton("Another car") { app.hub.placeIn(null) }
+            }
+        },
+        confirmButton = {},
+    )
 }
 
 /** The current time, refreshed so "2 minutes ago" stays true. */

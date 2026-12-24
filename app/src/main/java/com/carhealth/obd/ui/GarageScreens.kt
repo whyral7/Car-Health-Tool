@@ -20,7 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carhealth.obd.CarHealthApp
 import com.carhealth.obd.R
 import com.carhealth.obd.codes.CodeLibrary
+import com.carhealth.obd.data.CarProfile
 import com.carhealth.obd.data.Reminder
+import com.carhealth.obd.data.SavedCar
 import com.carhealth.obd.data.ReminderKind
 import com.carhealth.obd.drive.CarState
 import com.carhealth.obd.health.TyreTargets
@@ -64,10 +71,14 @@ fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     val reminders by app.store.reminders.collectAsStateWithLifecycle()
     val profile by app.store.profile.collectAsStateWithLifecycle()
     val quiet = LocalTones.current.quiet
+    val cars by app.store.cars.collectAsStateWithLifecycle()
+    val active by app.store.active.collectAsStateWithLifecycle()
     Page("Garage") {
+        CarList(app, state, nav)
+        SectionTitle(profile.name.ifBlank { if (cars.size == 1) "Your car" else "Unnamed car" })
         val reminderText = when (reminders.size) { 0 -> "Oil, insurance, PUC and more"; 1 -> "1 reminder set"; else -> "${reminders.size} reminders set" }
         Rows(listOf(
-            Entry("car", R.drawable.ic_garage, "Your car", profile.name.ifBlank { "Add its name and tyre pressures" }),
+            Entry("car/$active", R.drawable.ic_garage, "Car details", "Name, type, fuel and tyre pressures"),
             Entry("reminders", R.drawable.ic_wrench, "Service and papers", reminderText),
             Entry("history", R.drawable.ic_scan, "Past scans", if (history.isEmpty()) "None yet" else "${history.size} saved"),
         )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
@@ -80,6 +91,54 @@ fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
             Entry("credits", R.drawable.ic_info, "Credits", "Who made the cars and the typeface"),
         )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
         Muted("Everything stays on this phone unless you share it. The app reads what the car's computers report and does not replace a mechanic's inspection.")
+    }
+}
+
+@Composable
+fun CarsScreen(app: CarHealthApp, state: CarState, nav: Navigator) = Page("Your cars", nav::back) {
+    CarList(app, state, nav, onPicked = { nav.tab("health") })
+    Muted("Each car keeps its own scans, reminders and tyre sensors. When you connect, the app checks which car it is in and switches by itself, if the car reports its chassis number (VIN).")
+}
+
+/** Every saved car. Tapping one shows it, and tapping the one already shown opens its details. */
+@Composable
+private fun CarList(app: CarHealthApp, state: CarState, nav: Navigator, onPicked: () -> Unit = {}) {
+    val cars by app.store.cars.collectAsStateWithLifecycle()
+    val active by app.store.active.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf<SavedCar?>(null) }
+    fun pick(car: SavedCar) { app.hub.pickCar(car.id); onPicked() }
+
+    Column {
+        Rows(cars) { car ->
+            val on = car.id == active
+            Row(
+                Modifier.fillMaxWidth().semantics { selected = on }
+                    .clickable(onClickLabel = if (on) "Open details" else "Show this car") {
+                        if (on) nav.open("car/$active") else if (state.connected && !state.demo) asking = car else pick(car)
+                    }.padding(vertical = 12.dp),
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                Surface(Modifier.width(104.dp), MaterialTheme.shapes.medium, color = Stage.floor, border = if (on) BorderStroke(2.dp, Stage.text) else null) {
+                    Image(painterResource(CAR_PICTURES.getValue(car.profile.body).let { if (on) it.heroLit else it.hero }), null, Modifier.padding(6.dp))
+                }
+                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                    Text(car.label, style = MaterialTheme.typography.titleMedium)
+                    Muted("${car.profile.body.label}, ${car.profile.fuel.lowercase()}")
+                }
+                if (on) Glyph(R.drawable.ic_check, "Shown now", tint = LocalTones.current.good.strong)
+            }
+        }
+        LineItem(R.drawable.ic_add, LocalTones.current.quiet, "Add a car", "") { nav.open("car/new") }
+    }
+
+    asking?.let { car ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text("Switch to ${car.label}?") },
+            text = { Text("The scanner is connected to the car shown now. Switching disconnects it.") },
+            confirmButton = { TextButton({ asking = null; pick(car) }) { Text("Switch") } },
+            dismissButton = { TextButton({ asking = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -144,9 +203,13 @@ fun CodeSearchScreen(nav: Navigator) {
     }
 }
 
+/** Details of car [id], or an empty form for a new car when it is null. */
 @Composable
-fun CarScreen(app: CarHealthApp, nav: Navigator) {
-    val profile by app.store.profile.collectAsStateWithLifecycle()
+fun CarScreen(id: Int?, app: CarHealthApp, state: CarState, nav: Navigator) {
+    val cars by app.store.cars.collectAsStateWithLifecycle()
+    val saved = cars.firstOrNull { it.id == id }
+    val profile = saved?.profile ?: CarProfile()
+    var removing by remember { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var picked by rememberSaveable { mutableStateOf(profile.pickedBody) }
     var fuel by rememberSaveable { mutableStateOf(profile.fuel) }
@@ -155,7 +218,7 @@ fun CarScreen(app: CarHealthApp, nav: Navigator) {
     var rear by rememberSaveable { mutableStateOf(profile.targets.rear?.toInt()?.toString().orEmpty()) }
     fun valid(psi: String) = psi.isEmpty() || psi.toInt() in 20..80
 
-    Page("Your car", nav::back) {
+    Page(if (id == null) "Add a car" else "Car details", nav::back) {
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Make, model and year") }, singleLine = true)
         SectionTitle("Type of car")
         BodyPicker(picked ?: Body.guess(name) ?: Body.SEDAN) { picked = it }
@@ -177,8 +240,8 @@ fun CarScreen(app: CarHealthApp, nav: Navigator) {
             NumberField(rear, { rear = it }, "Rear, psi", 2, Modifier.weight(1f), !valid(rear))
         }
         if (!valid(front) || !valid(rear)) Text("Enter 20 to 80 psi.", color = MaterialTheme.colorScheme.error)
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(profile.spokenAlerts, role = Role.Switch) {
-            app.store.saveProfile(app.store.profile.value.copy(spokenAlerts = it))
+        if (saved != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(profile.spokenAlerts, role = Role.Switch) {
+            app.store.saveProfile(profile.copy(spokenAlerts = it), saved.id)
         }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Speak warnings aloud", style = MaterialTheme.typography.titleMedium)
@@ -186,14 +249,29 @@ fun CarScreen(app: CarHealthApp, nav: Navigator) {
             }
             Switch(profile.spokenAlerts, null)
         }
-        MainButton("Save", enabled = valid(front) && valid(rear)) {
-            app.store.saveProfile(app.store.profile.value.copy(
+        MainButton(if (id == null) "Add car" else "Save", enabled = valid(front) && valid(rear) && (id != null || name.isNotBlank())) {
+            val edited = profile.copy(
                 name = name.trim(), pickedBody = picked, fuel = fuel, odometerKm = odometer.toIntOrNull(),
                 targets = TyreTargets(front.toDoubleOrNull(), rear.toDoubleOrNull()),
-            ))
+            )
+            if (saved != null) app.store.saveProfile(edited, saved.id)
+            if (id == null) {
+                val added = app.store.addCar(edited.copy(spokenAlerts = app.store.profile.value.spokenAlerts))
+                // While a real car is being watched, that car stays on show.
+                if (!state.connected || state.demo) app.hub.pickCar(added)
+            }
             nav.back()
         }
+        if (saved != null && cars.size > 1) QuietButton("Remove this car") { removing = true }
     }
+
+    if (removing && saved != null) AlertDialog(
+        onDismissRequest = { removing = false },
+        title = { Text("Remove ${saved.label}?") },
+        text = { Text("This deletes its scans, reminders and tyre sensors from this phone. It cannot be undone.") },
+        confirmButton = { TextButton({ removing = false; nav.back(); app.hub.removeCar(saved.id) }) { Text("Remove") } },
+        dismissButton = { TextButton({ removing = false }) { Text("Keep") } },
+    )
 }
 
 /** Pictures of the four body types, two in a row. */
@@ -254,7 +332,7 @@ fun RemindersScreen(app: CarHealthApp, nav: Navigator) {
                 else -> LineItem(R.drawable.ic_wrench, LocalTones.current.quiet, kind.label, "Tap to set") { editing = kind }
             }
         }
-        if (profile.odometerKm == null) Muted("Add your odometer reading under Your car to track service by distance.")
+        if (profile.odometerKm == null) Muted("Add your odometer reading under Car details to track service by distance.")
     }
 }
 

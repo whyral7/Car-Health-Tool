@@ -8,6 +8,7 @@ An Android app that reads a car through an OBD-II scanner and explains the resul
 - **Live:** engine readings, each with a short explanation.
 - **Tyres:** pressure and temperature from JK Tyre Treel sensors (see limits below).
 - **Drive monitoring:** warns by notification and voice about overheating, charging faults, tyre problems and new fault codes.
+- **Several cars:** each car keeps its own scans, reminders and tyre sensors. Scans are filed by VIN. A car that does not report one is taken to be the car being shown.
 - **Garage:** service, insurance and PUC reminders, past scans, a used-car check, and 189 fault codes that can be looked up offline.
 - **Ask Claude:** shares a full report as text. The last 6 characters of the VIN are left out.
 - **Clear codes:** only after a confirmation, only with the engine off, and only after a copy is saved.

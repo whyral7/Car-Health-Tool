@@ -50,7 +50,7 @@ object Notifier {
 
     fun reminders(context: Context, lines: List<String>) = post(context, REMINDER_ID,
         NotificationCompat.Builder(context, REMINDERS).setSmallIcon(R.drawable.ic_wrench)
-            .setContentTitle(if (lines.size == 1) lines.first() else "${lines.size} things are due for your car")
+            .setContentTitle(if (lines.size == 1) lines.first() else "${lines.size} things are due")
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
             .setAutoCancel(true).setContentIntent(open(context)).build())
 

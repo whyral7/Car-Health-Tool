@@ -3,6 +3,7 @@ package com.carhealth.obd.drive
 import android.content.Context
 import com.carhealth.obd.codes.Severity
 import com.carhealth.obd.data.Adapter
+import com.carhealth.obd.data.CarProfile
 import com.carhealth.obd.data.ScanRecord
 import com.carhealth.obd.data.Store
 import com.carhealth.obd.health.Health
@@ -48,6 +49,8 @@ data class CarState(
     val tyres: Map<Wheel, TyreReading> = emptyMap(),
     /** A result or problem to show the user once. */
     val message: String? = null,
+    /** A scan from a car the app cannot place, because a saved car has no VIN yet. The user says which car it is. */
+    val unplaced: ScanRecord? = null,
 ) {
     val health: Health get() = HealthEngine.assess(scan, liveIssues)
     val connected: Boolean get() = link is Link.On
@@ -101,6 +104,79 @@ class CarHub(
         job?.cancel()
     }
 
+    /** Shows another car. A scanner that is connected is still in the old car, so it is disconnected first. */
+    fun pickCar(car: Int) {
+        if (car == store.active.value) return
+        scope.launch { leaveCar(car) }
+    }
+
+    /** Deletes a car, moving on to another one first if it is being shown. The last car stays. */
+    fun removeCar(car: Int) {
+        val next = store.cars.value.firstOrNull { it.id != car } ?: return
+        scope.launch {
+            if (car == store.active.value) leaveCar(next.id)
+            store.removeCar(car)
+        }
+    }
+
+    private suspend fun leaveCar(next: Int) {
+        if (_state.value.link !is Link.Off) {
+            stoppedByUser = true
+            job?.cancel()
+            job?.join()
+        }
+        show(next)
+        _state.update { it.copy(scan = store.history.value.firstOrNull(), tyres = scanner.readings.value, unplaced = null) }
+    }
+
+    private fun show(car: Int) {
+        store.select(car)
+        scanner.carChanged()
+        watch = LiveWatch()
+    }
+
+    /** Files a real scan under the car it came from. The VIN tells cars apart, so their scans never mix. */
+    internal fun place(record: ScanRecord, save: Boolean = true) {
+        if (record.demo) return
+        val vin = record.vin
+        if (vin != null) {
+            val cars = store.cars.value
+            val shown = cars.first { it.id == store.active.value }
+            val owner = cars.firstOrNull { it.vin == vin }
+            when {
+                owner == shown -> Unit
+                owner != null -> { show(owner.id); say("The scanner is in your ${owner.label}, so the app switched to it.") }
+                shown.vin == null -> store.setVin(shown.id, vin)
+                cars.any { it.vin == null } -> { _state.update { it.copy(unplaced = record) }; return }
+                else -> { show(addFound(vin)); say("This is not a car you have saved, so it was added. Name it under Garage.") }
+            }
+            _state.update { it.copy(unplaced = null) }
+        } else if (_state.value.unplaced != null) {
+            return
+        }
+        keep(record, save)
+    }
+
+    /** The user's answer for [CarState.unplaced]: one of the saved cars, or null for a new one. */
+    fun placeIn(car: Int?) {
+        val record = _state.value.unplaced ?: return
+        val vin = record.vin ?: return
+        val id = car ?: addFound(vin)
+        store.setVin(id, vin)
+        show(id)
+        _state.update { it.copy(unplaced = null) }
+        keep(record, save = true)
+    }
+
+    private fun addFound(vin: String) = store.addCar(CarProfile(spokenAlerts = store.profile.value.spokenAlerts), vin)
+
+    private fun keep(record: ScanRecord, save: Boolean) {
+        if (save) store.saveScan(record)
+        record.odometerKm?.let { store.saveProfile(store.profile.value.copy(odometerKm = it)) }
+    }
+
+    private fun say(message: String) = _state.update { it.copy(message = message) }
+
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     fun scanNow() {
@@ -117,7 +193,7 @@ class CarHub(
             reportingErrors {
                 val before = scan(current, save = true)
                 withContext(Dispatchers.IO) { current.clearCodes() }
-                if (!before.demo) store.saveScan(before.copy(beforeClear = true))
+                if (!before.demo && _state.value.unplaced == null) store.saveScan(before.copy(beforeClear = true))
                 delay(1_500)
                 val after = scan(current, save = true)
                 val left = after.stored.orEmpty()
@@ -183,7 +259,7 @@ class CarHub(
             if (adapter != Adapter.Demo) store.lastAdapter = adapter
             val demo = adapter == Adapter.Demo
             _state.update {
-                it.copy(link = Link.On(adapter.name, demo), livePids = current.livePids, tyres = if (demo) DEMO_TYRES else it.tyres)
+                it.copy(link = Link.On(adapter.name, demo), unplaced = null, livePids = current.livePids, tyres = if (demo) DEMO_TYRES else it.tyres)
             }
             if (!demo) scanner.start(USER)
             readLive(current)
@@ -208,7 +284,7 @@ class CarHub(
                 val known = _state.value.scan?.allCodes.orEmpty().toSet()
                 val latest = scan(current, save = false)
                 val fresh = HealthEngine.codeIssues(latest).filter { it.code !in known }
-                if (fresh.isNotEmpty() && !latest.demo) store.saveScan(latest)
+                if (fresh.isNotEmpty() && !latest.demo && _state.value.unplaced == null) store.saveScan(latest)
                 fresh.forEach(::announce)
                 nextScan = System.currentTimeMillis() + RESCAN_MS
             }
@@ -232,8 +308,9 @@ class CarHub(
         try {
             val result = withContext(Dispatchers.IO) { current.scan() }
             val record = ScanRecord.from(result, _state.value.readings, System.currentTimeMillis(), _state.value.demo)
-            if (save && !record.demo) store.saveScan(record)
-            record.odometerKm?.takeIf { !record.demo }?.let { store.saveProfile(store.profile.value.copy(odometerKm = it)) }
+            // The user may have moved on to another car while this one was answering.
+            if (session !== current) throw CancellationException("Disconnected during the scan")
+            place(record, save)
             _state.update { it.copy(scan = record) }
             return record
         } finally {

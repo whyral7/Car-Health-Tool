@@ -110,6 +110,13 @@ class TyreScanner(private val context: Context, private val store: Store) {
         }
     }
 
+    /** Shows the tyres of the car that was just selected. */
+    fun carChanged() {
+        lastSaved = 0
+        _readings.value = store.readTyres()
+        _nearby.value.values.forEach(::onSighting)
+    }
+
     fun assign(wheel: Wheel, address: String?) {
         store.assignSensor(wheel, address)
         _readings.update { old -> old.filterKeys { it in store.sensors.value && it != wheel } }

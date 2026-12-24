@@ -123,7 +123,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
                     nearby.values.sortedBy { it.address }.forEach { seen ->
                         val used = sensors.entries.firstOrNull { it.value == seen.address }?.key
                         QuietButton("${seen.reading.psi.toInt()} psi, ${seen.reading.tempC} °C · ${seen.address.takeLast(8)}" +
-                            (used?.let { " (${it.short})" } ?: "")) {
+                            (used?.let { " (${it.short})" } ?: app.store.otherCarWith(seen.address)?.let { " (on your ${it.label})" } ?: "")) {
                             scanner.assign(wheel, seen.address)
                             app.store.confirmTyres(false)
                             choosing = null

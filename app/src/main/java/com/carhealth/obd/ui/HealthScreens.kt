@@ -67,6 +67,7 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     val profile by app.store.profile.collectAsStateWithLifecycle()
     val history by app.store.history.collectAsStateWithLifecycle()
     val reminders by app.store.reminders.collectAsStateWithLifecycle()
+    val cars by app.store.cars.collectAsStateWithLifecycle()
     val now = rememberNow()
     val health = state.health
     val link = state.link
@@ -85,9 +86,9 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
     StagePage(stage = {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f)) {
-                Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Change your car") { nav.open("car") }.heightIn(min = 48.dp),
+                Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Change car") { nav.open(if (cars.size == 1 && profile.name.isBlank()) "car/${cars.first().id}" else "cars") }.heightIn(min = 48.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Text(profile.name.ifBlank { "Choose your car" }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                    Text(profile.name.ifBlank { if (cars.size == 1) "Choose your car" else "Unnamed car" }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
                     Glyph(com.carhealth.obd.R.drawable.ic_next, size = 16.dp, tint = Stage.muted)
                 }
             }
