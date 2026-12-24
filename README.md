@@ -50,8 +50,10 @@ A signed release needs `CAR_HEALTH_KEYSTORE` (path) and `CAR_HEALTH_KEYSTORE_PAS
 | `auto` | Android Auto, media and template versions |
 | `ui` | Compose screens |
 
-The car is an original model. `art/sedan.py` builds and renders it with Blender, and `art/pack.py` prepares the pictures for the app.
+The four cars are 3D models rendered in one silver. `art/cars.py` renders them with Blender, and `art/pack.py` prepares the pictures and writes `CarPictures.kt`.
 
 ## Credits
 
 Typeface: [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License (`app/src/main/assets/licenses`).
+
+Cars: [hatchback](https://mint.gg/free-3d-models/lime-green-hatchback-car), [sedan](https://mint.gg/free-3d-models/gold-sedan-car), [5-seater SUV](https://mint.gg/free-3d-models/blue-crossover-suv) and [7-seater SUV](https://mint.gg/free-3d-models/white-luxury-suv) by Mint, CC0 1.0.

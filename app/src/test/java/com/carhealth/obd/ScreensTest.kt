@@ -112,7 +112,11 @@ class PagesTest : ScreensTest() {
         rule.onNodeWithText("Due at odometer, km").performTextInput("45000")
         tap("Save")
         assertEquals(45_000, app.store.reminders.value.single().dueKm)
-        tab("Garage"); tap("Your car"); shot("11-car")
+        tab("Garage"); tap("Your car"); tap("7-seater SUV"); shot("11-car")
+        rule.onNodeWithText("Make, model and year").performTextInput("Tata Punch")
+        tap("Save")
+        assertEquals("a picked type beats the name", Body.SUV7, app.store.profile.value.body)
+        tap("Your car")
         rule.onNodeWithText("Front, psi").performTextInput("5")
         rule.onNodeWithText("Enter 20 to 80 psi.").assertExists()
         tab("Garage"); tap("Android Auto"); shot("12-auto")
@@ -153,5 +157,10 @@ class PhoneTest : ScreensTest() {
         shot("p2-health")
         tab("Live"); shot("p3-live")
         tab("Tyres"); shot("p4-tyres")
+        listOf(Body.SEDAN, Body.SUV5, Body.SUV7).forEach { body ->
+            app.store.saveProfile(app.store.profile.value.copy(pickedBody = body))
+            tab("Health"); shot("p5-${body.name}")
+            tab("Tyres"); shot("p6-${body.name}")
+        }
     }
 }

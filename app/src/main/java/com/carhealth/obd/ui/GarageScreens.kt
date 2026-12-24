@@ -4,7 +4,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Surface
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import com.carhealth.obd.data.Body
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -113,6 +123,7 @@ fun CodeSearchScreen(nav: Navigator) {
 fun CarScreen(app: CarHealthApp, nav: Navigator) {
     val profile by app.store.profile.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf(profile.name) }
+    var picked by rememberSaveable { mutableStateOf(profile.pickedBody) }
     var fuel by rememberSaveable { mutableStateOf(profile.fuel) }
     var odometer by rememberSaveable { mutableStateOf(profile.odometerKm?.toString().orEmpty()) }
     var front by rememberSaveable { mutableStateOf(profile.targets.front?.toInt()?.toString().orEmpty()) }
@@ -121,6 +132,9 @@ fun CarScreen(app: CarHealthApp, nav: Navigator) {
 
     Page("Your car", nav::back) {
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Make, model and year") }, singleLine = true)
+        SectionTitle("Type of car")
+        BodyPicker(picked ?: Body.guess(name) ?: Body.SEDAN) { picked = it }
+        SectionTitle("Fuel")
         Column {
             listOf("Petrol", "Petrol + CNG", "Diesel", "Hybrid").forEach { option ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(fuel == option, role = Role.RadioButton) { fuel = option },
@@ -149,10 +163,34 @@ fun CarScreen(app: CarHealthApp, nav: Navigator) {
         }
         MainButton("Save", enabled = valid(front) && valid(rear)) {
             app.store.saveProfile(app.store.profile.value.copy(
-                name = name.trim(), fuel = fuel, odometerKm = odometer.toIntOrNull(),
+                name = name.trim(), pickedBody = picked, fuel = fuel, odometerKm = odometer.toIntOrNull(),
                 targets = TyreTargets(front.toDoubleOrNull(), rear.toDoubleOrNull()),
             ))
             nav.back()
+        }
+    }
+}
+
+/** Pictures of the four body types, two in a row. */
+@Composable
+private fun BodyPicker(selected: Body, onPick: (Body) -> Unit) = Column(Modifier.selectableGroup(), Arrangement.spacedBy(12.dp)) {
+    listOf(Body.HATCHBACK, Body.SEDAN, Body.SUV5, Body.SUV7).chunked(2).forEach { pair ->
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+            pair.forEach { body ->
+                val on = body == selected
+                Surface(
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.RadioButton) { onPick(body) }, MaterialTheme.shapes.medium,
+                    color = Stage.floor, contentColor = Stage.text, border = if (on) BorderStroke(3.dp, Stage.lamp) else null,
+                ) {
+                    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(painterResource(CAR_PICTURES.getValue(body).let { if (on) it.heroLit else it.hero }), null, Modifier.fillMaxWidth())
+                        Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                            if (on) Glyph(R.drawable.ic_check, size = 18.dp, tint = Stage.lamp)
+                            Text(body.label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
         }
     }
 }

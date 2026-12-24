@@ -44,8 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.carhealth.obd.R
 import com.carhealth.obd.codes.Area
+import com.carhealth.obd.data.Body
 import com.carhealth.obd.health.Band
 import com.carhealth.obd.health.Issue
 import com.carhealth.obd.health.TyreCheck
@@ -60,11 +60,12 @@ import kotlin.math.roundToInt
  * car while it is scanned, and each problem glows where it is.
  */
 @Composable
-fun CarHero(issues: List<Issue>, lightsOn: Boolean, sweeping: Boolean) {
+fun CarHero(body: Body, issues: List<Issue>, lightsOn: Boolean, sweeping: Boolean) {
     val spots = issues.filter { it.area != Area.TYRES }.groupBy { it.area }
         .mapValues { (_, list) -> list.minBy { it.severity.ordinal }.severity.glow() }
-    val dark = ImageBitmap.imageResource(R.drawable.car_hero_dark)
-    val lit = ImageBitmap.imageResource(R.drawable.car_hero_lit)
+    val picture = CAR_PICTURES.getValue(body)
+    val dark = ImageBitmap.imageResource(picture.hero)
+    val lit = ImageBitmap.imageResource(picture.heroLit)
     val lights = headlights(lightsOn)
     val sweep = if (sweeping) {
         rememberInfiniteTransition(label = "scan").animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sweep").value
@@ -73,19 +74,21 @@ fun CarHero(issues: List<Issue>, lightsOn: Boolean, sweeping: Boolean) {
         // The picture runs to the edges of the screen, past the page's margins.
         Canvas(Modifier.requiredWidth(maxWidth + 40.dp).aspectRatio(dark.width / dark.height.toFloat()).clearAndSetSemantics {}) {
             drawCar(dark, lit, lights) {
-                spots.forEach { (area, color) -> SPOTS[area]?.let { (at, radius) -> glow(color, at.on(size), size.width * radius) } }
+                spots.forEach { (area, color) -> picture.spots[area]?.let { glow(color, it.on(size), size.width * GLOW.getValue(area)) } }
                 if (sweep != null) {
                     val x = size.width * (sweep * 1.1f - 0.05f)
                     val half = size.width * 0.13f
                     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Stage.lamp.copy(alpha = 0.5f), Color.Transparent), x - half, x + half), blendMode = BlendMode.SrcAtop)
                 }
             }
-            if (lights > 0f) LAMPS.forEach { (at, strength) ->
+            if (lights > 0f) picture.lamps.forEachIndexed { index, at ->
+                // The far lamp is mostly hidden, so it shines less.
+                val strength = if (index == 0) 1f else 0.7f
                 val radius = size.width * 0.15f * strength
                 drawCircle(Brush.radialGradient(listOf(Stage.lamp.copy(alpha = 0.75f * lights * strength), Stage.lamp.copy(alpha = 0.16f * lights), Color.Transparent), at.on(size), radius), radius, at.on(size))
             }
             spots.forEach { (area, color) ->
-                val at = SPOTS[area]?.first?.on(size) ?: return@forEach
+                val at = picture.spots[area]?.on(size) ?: return@forEach
                 drawCircle(Color.White, 7.dp.toPx(), at)
                 drawCircle(color, 5.dp.toPx(), at)
             }
@@ -119,26 +122,25 @@ fun TyreStrip(tyres: Map<Wheel, TyreReading>, targets: TyreTargets, now: Long) {
 /** The car from above, with the pressure beside each wheel. Tapping a wheel calls [onWheel]. */
 @Composable
 fun CarFromAbove(
-    tyres: Map<Wheel, TyreReading>, targets: TyreTargets, now: Long, lightsOn: Boolean,
+    body: Body, tyres: Map<Wheel, TyreReading>, targets: TyreTargets, now: Long,
     height: Dp = 360.dp, onWheel: ((Wheel) -> Unit)? = null,
 ) {
     val wheelColors = Wheel.entries.associateWith { w ->
         tyres[w]?.takeIf { it.isFresh(now) }?.let { TyreCheck.explain(it, targets.of(w)).band.glow() }
     }
-    val dark = ImageBitmap.imageResource(R.drawable.car_top_dark)
-    val lit = ImageBitmap.imageResource(R.drawable.car_top_lit)
-    val lights = headlights(lightsOn)
+    val picture = CAR_PICTURES.getValue(body)
+    val car = ImageBitmap.imageResource(picture.top)
     // Large text needs room: a tyre pressure must never be cut off.
     val tall = height * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
     Row(Modifier.fillMaxWidth().height(tall), Arrangement.Center, Alignment.CenterVertically) {
         WheelLabels(listOf(Wheel.FRONT_LEFT, Wheel.REAR_LEFT), tyres, targets, now, TextAlign.End, true, onWheel, Modifier.weight(1f))
-        Canvas(Modifier.height(height).aspectRatio(dark.width / dark.height.toFloat()).clearAndSetSemantics {}) {
+        Canvas(Modifier.height(height).aspectRatio(car.width / car.height.toFloat()).clearAndSetSemantics {}) {
             wheelColors.forEach { (wheel, color) ->
-                if (color != null && color != Band.NORMAL.glow()) glow(color, WHEELS.getValue(wheel).on(size), size.width * 0.24f, BlendMode.SrcOver)
+                if (color != null && color != Band.NORMAL.glow()) glow(color, picture.wheels.getValue(wheel).on(size), size.width * 0.24f, BlendMode.SrcOver)
             }
-            drawCar(dark, lit, lights) {}
+            drawImage(car, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.High)
             wheelColors.forEach { (wheel, color) ->
-                val at = WHEELS.getValue(wheel).on(size)
+                val at = picture.wheels.getValue(wheel).on(size)
                 if (color != null) drawRoundRect(color, Offset(at.x - 2.5.dp.toPx(), at.y - 20.dp.toPx()), Size(5.dp.toPx(), 40.dp.toPx()), CornerRadius(2.5.dp.toPx()))
             }
         }
@@ -191,19 +193,8 @@ private fun WheelLabels(
     }
 }
 
-// Places in the pictures as fractions of their size. art/pack.py prints them after a new render.
-private val SPOTS = mapOf(
-    Area.COOLING to (Offset(0.224f, 0.538f) to 0.085f),
-    Area.ENGINE to (Offset(0.347f, 0.459f) to 0.105f),
-    Area.FUEL_AIR to (Offset(0.249f, 0.428f) to 0.085f),
-    Area.ELECTRICAL to (Offset(0.250f, 0.395f) to 0.075f),
-    Area.GEARBOX to (Offset(0.451f, 0.267f) to 0.09f),
-    Area.BRAKES to (Offset(0.535f, 0.621f) to 0.075f),
-    Area.BODY to (Offset(0.613f, 0.125f) to 0.13f),
-    Area.EXHAUST to (Offset(0.922f, 0.468f) to 0.08f),
-)
-private val LAMPS = listOf(Offset(0.355f, 0.622f) to 1f, Offset(0.072f, 0.552f) to 0.7f)
-private val WHEELS = mapOf(
-    Wheel.FRONT_LEFT to Offset(0.160f, 0.244f), Wheel.FRONT_RIGHT to Offset(0.840f, 0.244f),
-    Wheel.REAR_LEFT to Offset(0.160f, 0.743f), Wheel.REAR_RIGHT to Offset(0.840f, 0.743f),
+/** How far each problem's glow reaches, as a share of the picture's width. */
+private val GLOW = mapOf(
+    Area.COOLING to 0.09f, Area.ENGINE to 0.11f, Area.FUEL_AIR to 0.09f, Area.ELECTRICAL to 0.08f,
+    Area.GEARBOX to 0.10f, Area.BRAKES to 0.08f, Area.BODY to 0.14f, Area.EXHAUST to 0.08f,
 )

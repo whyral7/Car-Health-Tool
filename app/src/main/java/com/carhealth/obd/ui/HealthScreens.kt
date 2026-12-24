@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -82,7 +84,13 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
 
     StagePage(if (busy) Stage.muted else health.verdict.glow(), stage = {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text(profile.name.ifBlank { "Your car" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.weight(1f)) {
+                Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Change your car") { nav.open("car") }.heightIn(min = 48.dp),
+                    Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    Text(profile.name.ifBlank { "Choose your car" }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                    Glyph(com.carhealth.obd.R.drawable.ic_next, size = 16.dp, tint = Stage.muted)
+                }
+            }
             LinkState(link)
         }
         AnimatedContent(stageWords(state, health), Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -92,7 +100,7 @@ fun HealthScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
                 Text(detail, style = MaterialTheme.typography.bodyLarge, color = Stage.muted)
             }
         }
-        CarHero(if (busy) emptyList() else health.issues, state.connected, busy)
+        CarHero(profile.body, if (busy) emptyList() else health.issues, state.connected, busy)
         if (state.tyres.isNotEmpty()) {
             TyreStrip(state.tyres, profile.targets, now)
             Spacer(Modifier.height(8.dp))

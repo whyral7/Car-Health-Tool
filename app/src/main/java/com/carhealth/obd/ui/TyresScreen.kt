@@ -67,7 +67,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
             sensors.isNotEmpty() -> "Sensors wake up after a few minutes of driving."
             else -> "Link your JK Tyre Treel sensors to see pressure and heat at each wheel."
         }, Modifier.padding(top = 8.dp, bottom = 24.dp), Stage.muted, style = MaterialTheme.typography.bodyLarge)
-        CarFromAbove(state.tyres, profile.targets, now, state.connected,
+        CarFromAbove(profile.body, state.tyres, profile.targets, now,
             onWheel = if (allowed && !state.demo) ({ choosing = it }) else null)
     }) {
         if (!allowed) {

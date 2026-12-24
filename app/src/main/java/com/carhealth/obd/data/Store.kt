@@ -70,6 +70,7 @@ class Store(context: Context) {
             putFloat("front", profile.targets.front?.toFloat() ?: -1f)
             putFloat("rear", profile.targets.rear?.toFloat() ?: -1f)
             putBoolean("spoken", profile.spokenAlerts)
+            putString("body", profile.pickedBody?.name)
         }
     }
 
@@ -82,6 +83,7 @@ class Store(context: Context) {
             prefs.getFloat("rear", -1f).takeIf { it > 0 }?.toDouble(),
         ),
         spokenAlerts = prefs.getBoolean("spoken", true),
+        pickedBody = Body.entries.firstOrNull { it.name == prefs.getString("body", null) },
     )
 
     @Synchronized

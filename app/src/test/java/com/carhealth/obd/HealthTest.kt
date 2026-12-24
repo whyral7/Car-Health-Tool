@@ -41,6 +41,14 @@ class HealthTest {
         assertTrue(CodeLibrary.search("misfire").size >= 9)
     }
 
+    @Test fun `body type follows the model name until one is picked`() {
+        val names = mapOf("Maruti Swift 2019" to Body.HATCHBACK, "Swift Dzire VXi" to Body.SEDAN, "WagonR" to Body.HATCHBACK, "Etios Liva" to Body.HATCHBACK,
+            "Hyundai Creta" to Body.SUV5, "XUV700 AX7" to Body.SUV7, "XUV 300" to Body.SUV5, "MG Hector" to Body.SUV5, "MG Hector Plus" to Body.SUV7, "Honda City" to Body.SEDAN)
+        names.forEach { (name, body) -> assertEquals(name, body, CarProfile(name).body) }
+        assertNull(Body.guess("Velocity i200"))
+        assertEquals(Body.SUV7, CarProfile("Hyundai i20", pickedBody = Body.SUV7).body)
+    }
+
     @Test fun `verdict follows the worst problem`() {
         assertEquals(Verdict.NOT_CHECKED, HealthEngine.assess(null).verdict)
         assertEquals(Verdict.CLEAR, HealthEngine.assess(scan()).verdict)

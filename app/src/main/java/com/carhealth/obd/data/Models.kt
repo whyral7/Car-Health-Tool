@@ -86,7 +86,11 @@ data class CarProfile(
     val odometerKm: Int? = null,
     val targets: TyreTargets = TyreTargets(null, null),
     val spokenAlerts: Boolean = true,
-)
+    /** Null until the user picks one. */
+    val pickedBody: Body? = null,
+) {
+    val body: Body get() = pickedBody ?: Body.guess(name) ?: Body.SEDAN
+}
 
 enum class ReminderKind(val label: String, val usesKm: Boolean) {
     OIL("Engine oil and filter", true),
