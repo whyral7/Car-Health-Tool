@@ -102,7 +102,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
 
         SectionTitle("Sensors not showing up?")
         Panel {
-            Muted("Newer Treel sensors use a protected signal that this version cannot read. Record it after a drive, then send it to Claude to work out support.")
+            Muted("If a sensor is still missing after a drive, record the signals and send them to Claude to find out why.")
             when (val lines = recording) {
                 null -> QuietButton("Record sensor signals") { scanner.startRecording() }
                 else -> {
@@ -120,7 +120,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                     Muted("Match the pressure with this wheel in your Treel app. Other cars' sensors can appear here too.")
-                    nearby.values.sortedByDescending { it.rssi }.forEach { seen ->
+                    nearby.values.sortedBy { it.address }.forEach { seen ->
                         val used = sensors.entries.firstOrNull { it.value == seen.address }?.key
                         QuietButton("${seen.reading.psi.toInt()} psi, ${seen.reading.tempC} °C · ${seen.address.takeLast(8)}" +
                             (used?.let { " (${it.short})" } ?: "")) {

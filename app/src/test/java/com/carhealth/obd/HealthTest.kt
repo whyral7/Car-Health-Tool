@@ -105,14 +105,15 @@ class HealthTest {
     }
 
     @Test fun `treel broadcast decodes only when it matches its own address`() {
-        val data = ByteArray(23).also {
-            it[0] = 2; it[1] = 0x15; it[18] = 0xA1.toByte(); it[19] = 0xB2.toByte(); it[21] = 33; it[22] = (110 + 41).toByte()
-        }
+        // The layout of a real recording, with a made-up address.
+        val data = "0215FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0A1B2442197".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val seen = TreelDecoder.decode("C0:11:22:A1:B2:44", -60, data, 5)!!
         assertEquals(33.0, seen.reading.psi, 0.0)
         assertEquals(41, seen.reading.tempC)
         assertNull(TreelDecoder.decode("C0:11:22:A1:B3:44", -60, data, 5))
+        assertNull(TreelDecoder.decode("C0:11:22:A1:B2:45", -60, data, 5))
         assertNull(TreelDecoder.decode("C0:11:22:A1:B2:44", -60, data.copyOf(10), 5))
+        assertNull("another maker's beacon", TreelDecoder.decode("C0:11:22:A1:B2:44", -60, data.copyOf().also { it[5] = 0 }, 5))
     }
 
     @Test fun `used car check spots a recent reset`() {
