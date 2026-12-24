@@ -1,5 +1,7 @@
 package com.carhealth.obd.auto
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.support.v4.media.MediaBrowserCompat.MediaItem
@@ -7,13 +9,18 @@ import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import androidx.annotation.DrawableRes
 import androidx.media.MediaBrowserServiceCompat
+import androidx.media.utils.MediaConstants
+import com.carhealth.obd.R
 import com.carhealth.obd.app
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +31,8 @@ class SpokenHealthService : MediaBrowserServiceCompat() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var session: MediaSessionCompat
     private var current = "verdict"
+    private var shown: Pair<CarLine, CarView>? = null
+    private val sent = mutableMapOf<String, Pair<List<CarLine>, CarView?>>()
 
     override fun onCreate() {
         super.onCreate()
@@ -34,9 +43,14 @@ class SpokenHealthService : MediaBrowserServiceCompat() {
         sessionToken = session.sessionToken
         showPlaying(false)
         scope.launch {
-            app.hub.state.collect {
+            combine(app.hub.state, app.store.profile) { _, _ -> }.conflate().collect {
                 showLine()
-                listOf(HEALTH, LIVE, TYRES).forEach(::notifyChildrenChanged)
+                // The pictures make a list heavy to send, so it goes out again only when it reads differently.
+                listOf(HEALTH, LIVE, TYRES).forEach { parent ->
+                    val lines = linesIn(parent)
+                    val now = lines to lines.firstOrNull { it.id == "verdict" }?.let(::viewOf)
+                    if (sent.put(parent, now) != now) notifyChildrenChanged(parent)
+                }
                 delay(3_000)
             }
         }
@@ -53,16 +67,18 @@ class SpokenHealthService : MediaBrowserServiceCompat() {
         val trusted = clientUid == Process.myUid() || clientUid == Process.SYSTEM_UID || owned.any { it in TRUSTED }
         if (!trusted) return null
         app.hub.connectLast()
-        return BrowserRoot(ROOT, null)
+        return BrowserRoot(ROOT, Bundle().apply {
+            putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+        })
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
-        result.sendResult(
-            when (parentId) {
-                ROOT -> mutableListOf(folder(HEALTH, "Health"), folder(LIVE, "Live"), folder(TYRES, "Tyres"))
-                else -> linesIn(parentId).map { MediaItem(describe(it.id, it.title, it.detail), MediaItem.FLAG_PLAYABLE) }.toMutableList()
-            },
-        )
+        result.sendResult(items(parentId))
+    }
+
+    internal fun items(parentId: String): MutableList<MediaItem> = when (parentId) {
+        ROOT -> mutableListOf(folder(HEALTH, "Health", R.drawable.auto_tab_health), folder(LIVE, "Live", R.drawable.auto_tab_live), folder(TYRES, "Tyres", R.drawable.auto_tab_tyres))
+        else -> linesIn(parentId).map(::playable).toMutableList()
     }
 
     private fun linesIn(parent: String): List<CarLine> {
@@ -101,16 +117,22 @@ class SpokenHealthService : MediaBrowserServiceCompat() {
         override fun onStop() = app.speaker.stop()
     }
 
+    private fun viewOf(line: CarLine): CarView = app.store.profile.value.let { CarLines.view(line, app.hub.state.value, it.body, it.targets, System.currentTimeMillis()) }
+
     private fun showLine() {
         val line = currentLine()
-        session.setMetadata(
-            MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, line.id)
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, line.title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, line.detail)
-                .build(),
-        )
+        val view = viewOf(line)
+        if (shown == line to view) return
+        shown = line to view
+        session.setMetadata(metadata(line, view))
     }
+
+    internal fun metadata(line: CarLine, view: CarView): MediaMetadataCompat = MediaMetadataCompat.Builder()
+        .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, line.id)
+        .putString(MediaMetadataCompat.METADATA_KEY_TITLE, line.title)
+        .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, line.detail)
+        .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, CarArt.cover(this, view))
+        .build()
 
     private fun showPlaying(playing: Boolean) = session.setPlaybackState(
         PlaybackStateCompat.Builder()
@@ -121,10 +143,18 @@ class SpokenHealthService : MediaBrowserServiceCompat() {
             .build(),
     )
 
-    private fun folder(id: String, title: String) = MediaItem(describe(id, title, null), MediaItem.FLAG_BROWSABLE)
+    private fun folder(id: String, title: String, @DrawableRes icon: Int) =
+        MediaItem(MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title).setIconUri(link(icon)).build(), MediaItem.FLAG_BROWSABLE)
 
-    private fun describe(id: String, title: String, subtitle: String?) =
-        MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build()
+    /** The verdict has the car beside it, every other line the sign of its state. */
+    private fun playable(line: CarLine): MediaItem {
+        val about = MediaDescriptionCompat.Builder().setMediaId(line.id).setTitle(line.title).setSubtitle(line.detail)
+        if (line.id == "verdict") about.setIconBitmap(CarArt.tile(this, viewOf(line))) else about.setIconUri(link(line.mark.tile))
+        return MediaItem(about.build(), MediaItem.FLAG_PLAYABLE)
+    }
+
+    private fun link(@DrawableRes picture: Int): Uri = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE).authority(packageName)
+        .appendPath(resources.getResourceTypeName(picture)).appendPath(resources.getResourceEntryName(picture)).build()
 
     private companion object {
         const val ROOT = "root"

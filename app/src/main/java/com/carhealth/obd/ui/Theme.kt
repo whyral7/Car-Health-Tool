@@ -27,7 +27,7 @@ data class Tone(val strong: Color, val soft: Color, val ink: Color)
 
 data class Tones(val stop: Tone, val soon: Tone, val plan: Tone, val good: Tone, val quiet: Tone)
 
-private val LightTones = Tones(
+internal val LightTones = Tones(
     stop = Tone(Color(0xFFBA2318), Color(0xFFFAECEA), Color(0xFF4F0F0A)),
     soon = Tone(Color(0xFFA35200), Color(0xFFFBF0E2), Color(0xFF452300)),
     plan = Tone(Color(0xFF2A5C9A), Color(0xFFEAF0F8), Color(0xFF10294A)),
@@ -35,7 +35,7 @@ private val LightTones = Tones(
     quiet = Tone(Color(0xFF5F6266), Color(0xFFF1F1F2), Color(0xFF2A2C2E)),
 )
 
-private val DarkTones = Tones(
+internal val DarkTones = Tones(
     stop = Tone(Color(0xFFFF8F82), Color(0xFF3A1B18), Color(0xFFFFDDD8)),
     soon = Tone(Color(0xFFF5B266), Color(0xFF362716), Color(0xFFFBE5CB)),
     plan = Tone(Color(0xFF9DC0EE), Color(0xFF1C2836), Color(0xFFDCE8F8)),
@@ -49,7 +49,7 @@ val LocalTones = staticCompositionLocalOf { LightTones }
 data class StageColors(val floor: Color, val text: Color, val muted: Color, val line: Color)
 
 private val LightStage = StageColors(Color(0xFFECEDEE), Color(0xFF17181A), Color(0xFF595C60), Color(0xFFD3D5D8))
-private val DarkStage = StageColors(Color(0xFF222427), Color(0xFFF1F1F2), Color(0xFFB0B3B8), Color(0xFF3D4044))
+internal val DarkStage = StageColors(Color(0xFF222427), Color(0xFFF1F1F2), Color(0xFFB0B3B8), Color(0xFF3D4044))
 
 private val LocalStage = staticCompositionLocalOf { LightStage }
 

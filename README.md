@@ -22,7 +22,7 @@ ELM327-compatible scanners over classic Bluetooth (paired in Android settings) o
 ## Limits
 
 - **Treel sensors:** JK Tyre publishes no specification. The app reads the unencrypted broadcast described by independent open-source projects. Newer sensors encrypt their signal, and the app can only record those. Tyre alarms stay off until a reading has been compared with the Treel app.
-- **Android Auto:** a sideloaded APK appears as a media app once Unknown sources is on in Android Auto's developer settings. The template version (`HealthCarAppService`) is shown only for installs from the Play Store.
+- **Android Auto:** a sideloaded APK appears as a media app, with the car's picture and a coloured sign for each state, once Unknown sources is on in Android Auto's developer settings. The template version (`HealthCarAppService`) is shown only for installs from the Play Store.
 - Generic OBD-II covers the engine and emissions. ABS and airbag codes usually need a brand-specific scanner.
 - The app reports what the car's computers say. It does not replace a mechanic's inspection.
 

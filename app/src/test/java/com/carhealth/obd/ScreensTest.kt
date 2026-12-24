@@ -1,7 +1,12 @@
 package com.carhealth.obd
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Looper
+import android.support.v4.media.MediaMetadataCompat
+import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.testing.TestCarContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -9,12 +14,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import com.carhealth.obd.auto.SpokenHealthService
+import com.carhealth.obd.auto.CarArt
 import com.carhealth.obd.auto.CarLines
+import com.carhealth.obd.auto.LinesScreen
+import com.carhealth.obd.auto.Mark
+import com.carhealth.obd.auto.SpokenHealthService
+import com.carhealth.obd.codes.Area
 import com.carhealth.obd.data.*
 import com.carhealth.obd.drive.Link
 import com.carhealth.obd.health.TyreTargets
 import com.carhealth.obd.health.Verdict
+import com.carhealth.obd.health.Wheel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -145,7 +155,50 @@ class PagesTest : ScreensTest() {
         assertEquals("Get this looked at soon", CarLines.health(state).first().title)
         assertTrue(CarLines.gauges(state).any { it.title.startsWith("Coolant 90") })
         assertEquals("Low. Add air.", CarLines.tyres(state, app.store.profile.value.targets, System.currentTimeMillis())[2].detail)
+
+        val tabs = service.items("root")
+        assertEquals(listOf("Health", "Live", "Tyres"), tabs.map { it.description.title })
+        val lists = tabs.associate { it.description.title to service.items(it.mediaId!!) }
+        assertNotNull("the verdict has the car beside it", lists.getValue("Health").first().description.iconBitmap)
+        (tabs + lists.values.flatten()).filter { it.description.iconBitmap == null }.forEach {
+            val link = it.description.iconUri!!
+            assertNotNull("$link must open from outside the app", app.contentResolver.openInputStream(link)!!.use(BitmapFactory::decodeStream))
+        }
+        assertTrue(lists.getValue("Tyres")[2].description.iconUri.toString().endsWith("/drawable/auto_soon"))
+        val verdict = CarLines.verdict(state)
+        val cover = service.metadata(verdict, CarLines.view(verdict, state, Body.SEDAN, TyreTargets(null, null), 0))
+        assertNotNull(cover.getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART))
         service.onDestroy()
+    }
+
+    /** Writes the Android Auto pictures to app/build/screens as well. */
+    @Test fun `android auto pictures`() {
+        connectDemo()
+        val state = app.hub.state.value
+        val targets = app.store.profile.value.targets
+        val now = System.currentTimeMillis()
+        val verdict = CarLines.verdict(state)
+        val tyre = CarLines.tyres(state, targets, now)[2]
+        val views = Body.entries.associate { "verdict-$it" to CarLines.view(verdict, state, it, targets, now) } +
+            Body.entries.associate { "tyre-$it" to CarLines.view(tyre, state, it, targets, now) } +
+            ("exhaust" to CarLines.view(CarLines.health(state).first { it.area == Area.EXHAUST }, state, Body.HATCHBACK, targets, now))
+        assertEquals(Mark.SOON, views.getValue("tyre-SEDAN").wheels!![Wheel.REAR_LEFT])
+        assertEquals(setOf(Area.EXHAUST), views.getValue("exhaust").spots.keys)
+        val folder = File("build/screens").apply { mkdirs() }
+        views.forEach { (name, view) ->
+            for ((kind, picture) in listOf("cover" to CarArt.cover(app, view), "tile" to CarArt.tile(app, view)))
+                File(folder, "auto-$kind-$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun `android auto screen from the play store`() {
+        connectDemo()
+        val context = TestCarContext.createCarContext(app)
+        for (root in listOf(true, false)) {
+            val list = (LinesScreen(context, "Car Health", root).onGetTemplate() as ListTemplate).singleList!!.items.map { it as Row }
+            assertTrue(list.size in 2..6)
+            assertTrue("every row has a picture", list.all { it.image != null })
+        }
     }
 }
 

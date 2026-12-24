@@ -8,11 +8,13 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import com.carhealth.obd.app
 import kotlinx.coroutines.delay
@@ -36,7 +38,7 @@ class HealthCarAppService : CarAppService() {
 
 /** A list of up to six rows. The first screen shows health and tyres, the second shows gauges. */
 @Suppress("DEPRECATION") // The replacement needs a newer car API level than some cars have.
-private class LinesScreen(context: CarContext, private val title: String, private val root: Boolean) : Screen(context) {
+internal class LinesScreen(context: CarContext, private val title: String, private val root: Boolean) : Screen(context) {
     private val hub = context.app.hub
 
     init {
@@ -57,9 +59,21 @@ private class LinesScreen(context: CarContext, private val title: String, privat
         return (CarLines.health(state).take(3) + important + tyre.take(1)).take(6)
     }
 
+    private fun row(line: CarLine): Row {
+        val row = Row.Builder().setTitle(line.title).addText(line.detail)
+        if (line.id == "verdict") {
+            val profile = carContext.app.store.profile.value
+            val view = CarLines.view(line, hub.state.value, profile.body, profile.targets, System.currentTimeMillis())
+            row.setImage(CarIcon.Builder(IconCompat.createWithBitmap(CarArt.tile(carContext, view))).build(), Row.IMAGE_TYPE_LARGE)
+        } else {
+            row.setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, line.mark.icon)).setTint(line.mark.carColor).build(), Row.IMAGE_TYPE_ICON)
+        }
+        return row.build()
+    }
+
     override fun onGetTemplate(): Template {
         val list = ItemList.Builder()
-        lines().forEach { list.addItem(Row.Builder().setTitle(it.title).addText(it.detail).build()) }
+        lines().forEach { list.addItem(row(it)) }
         val button = when {
             !root -> null
             hub.state.value.connected -> Action.Builder().setTitle("Gauges").setOnClickListener {
