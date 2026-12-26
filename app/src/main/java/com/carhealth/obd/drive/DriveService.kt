@@ -58,7 +58,7 @@ class DriveService : Service() {
     private fun enterForeground(): Boolean {
         val notification = Notifier.drive(this, "Watching your car", "Connecting")
         val device = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        val location = if (Build.VERSION.SDK_INT >= 29 && app.tyres.hasPermission() && app.store.sensors.value.isNotEmpty()) {
+        val location = if (Build.VERSION.SDK_INT >= 29 && app.tyres.hasPermission()) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         } else 0
         // Location is refused when started from the background. Watching the engine still works without it.

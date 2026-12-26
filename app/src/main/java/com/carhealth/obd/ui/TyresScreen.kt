@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carhealth.obd.CarHealthApp
 import com.carhealth.obd.drive.CarState
@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import com.carhealth.obd.health.Band
 import com.carhealth.obd.health.TyreCheck
 import com.carhealth.obd.health.Wheel
+import com.carhealth.obd.tpms.Listening
 import com.carhealth.obd.tpms.TyreScanner
 
 @Composable
@@ -44,10 +45,12 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
     var choosing by remember { mutableStateOf<Wheel?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = scanner.hasPermission() }
 
-    DisposableEffect(allowed) {
-        scanner.start("screen")
-        onDispose { scanner.stop("screen") }
+    // Stops when the screen goes off, so that a drive goes back to the kind of listening that works in a pocket.
+    LifecycleStartEffect(allowed) {
+        scanner.start(TyreScanner.SCREEN)
+        onStopOrDispose { scanner.stop(TyreScanner.SCREEN) }
     }
+    val listening by scanner.listening.collectAsStateWithLifecycle()
 
     val worst = state.tyres.filterValues { it.isFresh(now) }.map { (wheel, tyre) -> TyreCheck.explain(tyre, profile.targets.of(wheel)).band }
     val headline = when {
@@ -96,9 +99,7 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
             LineItem(com.carhealth.obd.R.drawable.ic_tyre, if (address == null) LocalTones.current.quiet else LocalTones.current.good,
                 wheel.label, address?.let { "Sensor $it" } ?: "Choose a sensor") { choosing = wheel }
         }
-        if (nearby.isEmpty()) {
-            Muted("No tyre sensors heard yet. Sensors inside tyres sleep when parked, so drive for 5 minutes and have a passenger open this page, or look right after you park.")
-        }
+        if (Wheel.entries.any { it !in sensors }) Muted(scanner.blockedReason() ?: hearing(listening, nearby.values.count { now - it.reading.at < RECENT_MS }))
 
         SectionTitle("Sensors not showing up?")
         Panel {
@@ -120,20 +121,31 @@ fun TyresScreen(app: CarHealthApp, state: CarState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                     Muted("Match the pressure with this wheel in your Treel app. Other cars' sensors can appear here too.")
+                    Text(scanner.blockedReason() ?: hearing(listening, nearby.values.count { now - it.reading.at < RECENT_MS }), style = MaterialTheme.typography.bodyMedium)
                     nearby.values.sortedBy { it.address }.forEach { seen ->
                         val used = sensors.entries.firstOrNull { it.value == seen.address }?.key
                         QuietButton("${seen.reading.psi.toInt()} psi, ${seen.reading.tempC} °C · ${seen.address.takeLast(8)}" +
-                            (used?.let { " (${it.short})" } ?: app.store.otherCarWith(seen.address)?.let { " (on your ${it.label})" } ?: "")) {
+                            (used?.let { " (${it.short})" } ?: app.store.otherCarWith(seen.address)?.let { " (on your ${it.label})" } ?: "") + (if (now - seen.reading.at < RECENT_MS) "" else ", ${ago(seen.reading.at, now)}")) {
                             scanner.assign(wheel, seen.address)
                             app.store.confirmTyres(false)
                             choosing = null
                         }
                     }
-                    if (nearby.isEmpty()) Text("No sensors heard yet.")
                 }
             },
             confirmButton = { TextButton({ choosing = null }) { Text("Close") } },
             dismissButton = { if (wheel in sensors) TextButton({ scanner.assign(wheel, null); choosing = null }) { Text("Remove sensor") } },
         )
     }
+}
+
+private const val RECENT_MS = 2 * 60_000L
+
+/** Says what the phone is hearing, so that a sleeping sensor can be told from a phone that is not listening. */
+internal fun hearing(listening: Listening, awake: Int): String = when {
+    awake > 0 -> "Listening. $awake tyre ${if (awake == 1) "sensor is" else "sensors are"} awake."
+    !listening.on -> "Starting to listen. This can take 10 seconds."
+    listening.devices == 0 -> "Listening, but nothing on Bluetooth has been heard yet. If this stays for a minute, turn Bluetooth off and on."
+    else -> "Listening works: ${listening.devices} other Bluetooth ${if (listening.devices == 1) "device" else "devices"} heard, but no tyre sensor is awake nearby. " +
+        "They sleep when the car is parked. Drive for 5 to 10 minutes with this app connected to the car. It remembers the sensors it hears, so you can link them after you park."
 }

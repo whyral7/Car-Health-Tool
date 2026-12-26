@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.carhealth.obd.BuildConfig
 import com.carhealth.obd.CarHealthApp
 import com.carhealth.obd.R
 import com.carhealth.obd.codes.CodeLibrary
@@ -91,6 +92,7 @@ fun GarageScreen(app: CarHealthApp, state: CarState, nav: Navigator) {
             Entry("credits", R.drawable.ic_info, "Credits", "Who made the cars and the typeface"),
         )) { LineItem(it.icon, quiet, it.title, it.detail) { nav.open(it.route) } }
         Muted("Everything stays on this phone unless you share it. The app reads what the car's computers report and does not replace a mechanic's inspection.")
+        Muted("Car Health ${BuildConfig.VERSION_NAME}")
     }
 }
 

@@ -1,8 +1,10 @@
 package com.carhealth.obd
 
+import android.bluetooth.BluetoothManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.location.LocationManager
 import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,9 +21,12 @@ import com.carhealth.obd.auto.SpokenHealthService
 import com.carhealth.obd.codes.Area
 import com.carhealth.obd.data.*
 import com.carhealth.obd.drive.Link
+import com.carhealth.obd.health.TyreReading
 import com.carhealth.obd.health.TyreTargets
 import com.carhealth.obd.health.Verdict
 import com.carhealth.obd.health.Wheel
+import com.carhealth.obd.tpms.SensorSighting
+import com.carhealth.obd.tpms.TyreScanner
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -131,6 +136,20 @@ class PagesTest : ScreensTest() {
         rule.onNodeWithText("Enter 20 to 80 psi.").assertExists()
         tab("Garage"); tap("Android Auto"); shot("12-auto")
         tab("Garage"); tap("Past scans"); shot("13-history")
+    }
+
+    @Test fun `tyres page says what it hears and lists earlier sensors`() {
+        shadowOf(app).grantPermissions(*TyreScanner.requiredPermissions().toTypedArray())
+        shadowOf(app.getSystemService(BluetoothManager::class.java).adapter).setEnabled(true)
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
+        tab("Tyres")
+        await { app.tyres.listening.value.on }
+        rule.onNodeWithText("Listening, but nothing", substring = true).assertExists()
+        shot("14-tyres-listening")
+        app.tyres.onSighting(SensorSighting("C0:11:22:A1:B2:44", -60, TyreReading(33.0, 21, System.currentTimeMillis() - 200 * 60_000)))
+        rule.onAllNodesWithText("Choose a sensor").onFirst().performClick()
+        rule.onNodeWithText("33 psi, 21 °C · A1:B2:44, 3 hours ago").performClick(); rule.waitForIdle()
+        assertEquals(mapOf(Wheel.FRONT_LEFT to "C0:11:22:A1:B2:44"), app.store.sensors.value)
     }
 
     @Test @Config(qualifiers = "w360dp-h1700dp-night-xhdpi") fun `dark theme`() {

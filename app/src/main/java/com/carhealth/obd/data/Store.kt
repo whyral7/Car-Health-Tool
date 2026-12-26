@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import com.carhealth.obd.health.TyreReading
 import com.carhealth.obd.health.TyreTargets
 import com.carhealth.obd.health.Wheel
+import com.carhealth.obd.tpms.SensorSighting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -239,7 +240,22 @@ class Store(private val context: Context) {
         }
     }.getOrDefault(emptyMap())
 
+    /** Sensors heard lately, whichever car they are on. They sleep when parked, so this lets the user link them later. */
+    fun saveHeard(sensors: Map<String, SensorSighting>) = garage.edit {
+        putString("heard", JSONArray(sensors.values.sortedByDescending { it.reading.at }.take(MAX_HEARD).map {
+            JSONObject().put("address", it.address).put("rssi", it.rssi).put("psi", it.reading.psi).put("temp", it.reading.tempC).put("at", it.reading.at)
+        }).toString())
+    }
+
+    fun readHeard(): Map<String, SensorSighting> = runCatching {
+        val array = JSONArray(garage.getString("heard", "[]"))
+        List(array.length()) { array.getJSONObject(it) }.associate { o ->
+            o.getString("address") to SensorSighting(o.getString("address"), o.getInt("rssi"), TyreReading(o.getDouble("psi"), o.getInt("temp"), o.getLong("at")))
+        }
+    }.getOrDefault(emptyMap())
+
     private companion object {
+        const val MAX_HEARD = 12
         const val MAX_SCANS = 200
         const val FIRST = 1
     }
